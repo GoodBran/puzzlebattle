@@ -1,0 +1,8 @@
+devid=bran
+devtitle=Bran Liang
+gameid=blunderdungeon
+gametitle=Blunder Dungeon
+version=0.1
+# Pixel art scales up with nearest-neighbour sampling, so it stays crisp.
+scale_quality=0
+ignore_directories=data,errors,logs,tmp,builds

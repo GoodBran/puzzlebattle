@@ -1,0 +1,99 @@
+# Drawing helpers and the Ember palette. Layout code works in top-left
+# coordinates like the design canvas (y grows down, 1280 x 720); these
+# helpers flip to DragonRuby's bottom-left origin.
+
+module UI
+  W = 1280
+  H = 720
+
+  # Ember skin, from the Blunder Dungeon design.
+  C = {
+    bg: '#140809', panel: '#2a1012', edge: '#6e1f1c', inner: '#9a3324',
+    paper: '#f3d9c4', paper_edge: '#c4775a', ink: '#0a0304', text: '#2a0f0c',
+    muted: '#5a2a20', accent: '#a3221b', gold: '#ffc94a', light: '#f3d9c4',
+    dim: '#d39a86', danger: '#ff4b3a', good: '#9bd65a', locked: '#7a4a40',
+    sq_light: '#e8b48f', sq_dark: '#b0533b', hi_light: '#ffd166', hi_dark: '#e6a23c',
+    hint_light: '#b9e88a', hint_dark: '#7fb84a', bad_light: '#ff8a7a', bad_dark: '#d9432f'
+  }
+
+  FONT = 'fonts/PixelifySans.ttf'
+  NUM_FONT = 'fonts/Jersey10.ttf'
+
+  @rgb = {}
+
+  def self.rgb(name)
+    @rgb[name] ||= begin
+      hex = C[name] || name.to_s
+      hex = hex.delete('#')
+      { r: hex[0, 2].to_i(16), g: hex[2, 2].to_i(16), b: hex[4, 2].to_i(16) }
+    end
+  end
+
+  def self.rect(x, y, w, h, color, a = 255)
+    { x: x, y: H - y - h, w: w, h: h, path: :pixel, a: a }.merge(rgb(color))
+  end
+
+  # A panel: fill, a hard outline and an inner edge line, like the design's cards.
+  def self.panel(out, x, y, w, h, fill, outline = :ink, inner = nil, shadow = true)
+    out << rect(x + 6, y + 6, w, h, :ink) if shadow
+    out << rect(x, y, w, h, outline)
+    out << rect(x + 4, y + 4, w - 8, h - 8, inner) if inner
+    pad = inner ? 7 : 4
+    out << rect(x + pad, y + pad, w - pad * 2, h - pad * 2, fill)
+  end
+
+  def self.text(out, x, y, str, size, color, opts = {})
+    out << {
+      x: x, y: H - y, text: str.to_s, size_px: size, font: opts[:font] || FONT,
+      anchor_x: opts[:anchor_x] || 0, anchor_y: 1, primitive_marker: :label
+    }.merge(rgb(color))
+  end
+
+  def self.sprite(out, x, y, w, h, path, opts = {})
+    out << { x: x, y: H - y - h, w: w, h: h, path: path }.merge(opts)
+  end
+
+  # Width of a string, from DragonRuby's text measure (size_enum 0 is 22 px).
+  def self.width(str, size, font = FONT)
+    if $gtk
+      w, = $gtk.calcstringbox(str, (size - 22) / 2.0, font)
+      w
+    else
+      str.length * size * 0.55
+    end
+  end
+
+  # Splits text into lines no wider than `max_w`.
+  def self.wrap(str, size, max_w, font = FONT)
+    lines = []
+    line = ''
+    str.to_s.split(' ').each do |word|
+      trial = line.empty? ? word : line + ' ' + word
+      if width(trial, size, font) > max_w && !line.empty?
+        lines << line
+        line = word
+      else
+        line = trial
+      end
+    end
+    lines << line unless line.empty?
+    lines
+  end
+
+  # Draws wrapped text; returns the y below the last line.
+  def self.paragraph(out, x, y, str, size, color, max_w, line_h = nil, opts = {})
+    line_h ||= (size * 1.35).round
+    wrap(str, size, max_w, opts[:font] || FONT).each do |l|
+      text(out, x, y, l, size, color, opts)
+      y += line_h
+    end
+    y
+  end
+
+  def self.inside?(point, x, y, w, h)
+    return false unless point
+    px = point.x
+    py = H - point.y
+    px >= x && px < x + w && py >= y && py < y + h
+  end
+end

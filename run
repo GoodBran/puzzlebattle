@@ -1,0 +1,3 @@
+#!/bin/sh
+# Launches the game with the DragonRuby engine unzipped in this repo.
+cd "$(dirname "$0")/dragonruby-gtk-macos/dragonruby-macos" && exec ./dragonruby ../../mygame "$@"

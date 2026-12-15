@@ -1,1 +1,9 @@
 .DS_Store
+# The DragonRuby engine is unzipped here but not committed (see README).
+/dragonruby-gtk-macos/
+# Your own puzzles, screenshots and DragonRuby's working folders.
+/mygame/data/
+/mygame/logs/
+/mygame/tmp/
+/mygame/errors/
+/mygame/builds/

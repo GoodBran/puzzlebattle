@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "puzzles": [
+    { "id": "sample-1", "gameUrl": "", "playedAt": "2026-11-28T00:00:00Z", "timeClass": "rapid", "color": "white",
+      "opponent": "[OPPONENT]", "opponentRating": 1500, "opening": "Sample", "moveNumber": 23,
+      "fen": "6k1/1b3ppp/2n5/8/7q/2N5/PPP2PPP/4R1K1 w - - 0 23", "lastMove": "d8h4",
+      "played": { "uci": "h2h3", "san": "h3" }, "solution": ["e1e8"], "alsoAccepted": [],
+      "kind": "mate", "mateIn": 1, "monster": "backRankSpecter", "winBefore": 1, "winAfter": 0.45 },
+    { "id": "sample-2", "gameUrl": "", "playedAt": "2026-11-30T00:00:00Z", "timeClass": "blitz", "color": "white",
+      "opponent": "[OPPONENT]", "opponentRating": 1500, "opening": "Sample", "moveNumber": 14,
+      "fen": "r3k2r/ppp2ppp/8/3N4/8/8/PPP2PPP/R3K2R w KQkq - 0 14",
+      "played": { "uci": "e1g1", "san": "O-O" }, "solution": ["d5c7", "e8d7", "c7a8"], "alsoAccepted": [],
+      "kind": "attack", "monster": "forkSpider", "winBefore": 0.95, "winAfter": 0.55 },
+    { "id": "sample-3", "gameUrl": "", "playedAt": "2026-12-01T00:00:00Z", "timeClass": "blitz", "color": "white",
+      "opponent": "[OPPONENT]", "opponentRating": 1500, "opening": "Sample", "moveNumber": 4,
+      "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 4", "lastMove": "b8c6",
+      "played": { "uci": "d2d3", "san": "d3" }, "solution": ["f3f7"], "alsoAccepted": [],
+      "kind": "mate", "mateIn": 1, "monster": "matingWraith", "winBefore": 1, "winAfter": 0.6 }
+  ]
+}
