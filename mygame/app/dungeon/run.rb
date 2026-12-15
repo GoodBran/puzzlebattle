@@ -30,9 +30,9 @@ class Run
     'panicImp' => 'Panic', 'shadowOoze' => 'Quiet Killers', 'hourglassGolem' => 'Time Trouble'
   }
   SHOP_ITEMS = [
-    { id: 'hint', name: 'Hint scroll', desc: 'Lights up the piece to move, once.', price: 25, icon: 'scroll' },
-    { id: 'undo', name: 'Undo potion', desc: 'Takes the blame for one wrong move, so you keep the heart.', price: 40, icon: 'potion' },
-    { id: 'heart', name: 'Heart', desc: 'Heal one heart.', price: 50, icon: 'heart' }
+    { id: 'hint', name: 'Hint scroll', desc: 'Shows the piece to move.', price: 25, icon: 'scroll' },
+    { id: 'undo', name: 'Undo potion', desc: 'Cancels one mistake.', price: 40, icon: 'potion' },
+    { id: 'heart', name: 'Heart', desc: 'Heal 1 heart.', price: 50, icon: 'heart' }
   ]
 
   attr_reader :hp, :max_hp, :gold, :items, :relics, :floors, :floor_index, :node, :path, :state, :stats, :missed
@@ -40,6 +40,8 @@ class Run
   def initialize(data, seed)
     @rng = Rng.new(seed)
     @puzzles = data['puzzles'] || []
+    # Lichess puzzles with the same tricks (puzzles/echo.json), for Echo rooms.
+    @echoes = data['echoes'] || []
     @used = {}
     @hp = START_HP
     @max_hp = START_HP
@@ -116,7 +118,7 @@ class Run
     room = { type: type, node: id, floor: @floor_index }
     case type
     when :ghost then room[:puzzles] = [pick_puzzle(floor[:theme])]
-    when :echo then room[:puzzles] = [pick_puzzle(@last_monster || floor[:theme])]
+    when :echo then room[:puzzles] = [pick_echo(@last_monster || floor[:theme])]
     when :elite then room[:puzzles] = [pick_elite(floor[:theme])]
     when :shrine then room[:puzzles] = [pick_shrine]
     when :boss
@@ -376,6 +378,19 @@ class Run
     pool = @puzzles if pool.empty?
     p = @rng.pick(pool)
     @used[p['id']] = true if p
+    p
+  end
+
+  # An Echo: someone else's game with the same trick, as hard as this floor.
+  # Without the Lichess set it is another of your own puzzles.
+  def pick_echo(monster)
+    fresh = @echoes.reject { |p| @used[p['id']] }
+    here = fresh.select { |p| p['floor'] == @floor_index }
+    pool = here.select { |p| p['monster'] == monster }
+    pool = here if pool.empty?
+    return pick_puzzle(monster) if pool.empty?
+    p = @rng.pick(pool)
+    @used[p['id']] = true
     p
   end
 

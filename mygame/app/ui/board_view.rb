@@ -21,6 +21,22 @@ class BoardView
     @flipped = value
   end
 
+  # Slides `piece` from one square to another over a few frames; the piece
+  # already standing on `to` is hidden until it lands.
+  def animate(from, to, piece, frames = 9)
+    @anim = { from: from, to: to, piece: piece, t: 0, dur: frames }
+  end
+
+  def animating?
+    !@anim.nil?
+  end
+
+  # The centre of a square, in top-left screen coordinates.
+  def center(sq)
+    x, y = square_xy(sq)
+    [x + @sq / 2, y + @sq / 2]
+  end
+
   # Top-left corner of a square, in top-left screen coordinates.
   def square_xy(sq)
     file = sq & 7
@@ -70,8 +86,20 @@ class BoardView
       piece = position[sq]
       next unless piece
       next if drag && drag[:from] == sq
+      next if @anim && @anim[:to] == sq
       sx, sy = square_xy(sq)
       draw_piece(out, piece, sx, sy)
+    end
+    if @anim
+      @anim[:t] += 1
+      k = @anim[:t] / @anim[:dur].to_f
+      k = 1.0 if k > 1
+      e = 1 - (1 - k) * (1 - k) * (1 - k)
+      fx, fy = square_xy(@anim[:from])
+      tx, ty = square_xy(@anim[:to])
+      lift = (Math.sin(k * Math::PI) * 10).to_i
+      draw_piece(out, @anim[:piece], fx + (tx - fx) * e, fy + (ty - fy) * e - lift)
+      @anim = nil if k >= 1
     end
     (marks[:dests] || []).each do |sq|
       sx, sy = square_xy(sq)
@@ -94,7 +122,7 @@ class BoardView
     # 24 x 24 art at 2x is 48 px, centred in the 60 px square, with a soft
     # shadow (the same sprite in black) so it sits on the board. Smaller
     # boards scale it down to fit.
-    s = @sq == SQ ? 48 : (@sq * 0.8).to_i
+    s = @sq >= SQ ? 48 : (@sq * 0.8).to_i
     pad = ((@sq - s) / 2).to_i
     UI.sprite(out, sx + pad + 2, sy + pad + 1, s, s, path, r: 0, g: 0, b: 0, a: 70)
     UI.sprite(out, sx + pad, sy + pad - 1, s, s, path)
@@ -105,9 +133,9 @@ class BoardView
       rank = @flipped ? i : 7 - i
       file = @flipped ? 7 - i : i
       light_rank = ((@flipped ? 7 : 0) + rank).odd?
-      UI.text(out, @x + 3, @y + i * @sq + 2, (rank + 1).to_s, 16, light_rank ? :sq_dark : :sq_light)
+      UI.text(out, @x + 4, @y + i * @sq + 1, (rank + 1).to_s, 20, light_rank ? :sq_dark : :sq_light)
       file_sq = (@flipped ? 7 : 0) * 8 + file
-      UI.text(out, @x + i * @sq + @sq - 11, @y + size - 17, Position::FILES[file], 14,
+      UI.text(out, @x + i * @sq + @sq - 12, @y + size - 21, Position::FILES[file], 20,
               ((file_sq & 7) + (file_sq >> 3)).odd? ? :sq_dark : :sq_light)
     end
   end

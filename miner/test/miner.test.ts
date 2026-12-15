@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { summariseBosses } from '../src/aggregate.ts';
 import { parseInfo } from '../src/engine.ts';
 import { openingFamily, openingFromEcoUrl, toGameRecord } from '../src/games.ts';
-import { onlyMove } from '../src/mine.ts';
+import { answers, onlyMove } from '../src/mine.ts';
 import { monsterFor, tagPuzzle } from '../src/tag.ts';
 import type { EngineLine, GameRecord } from '../src/types.ts';
 import { winChance } from '../src/winchance.ts';
@@ -29,6 +29,20 @@ describe('onlyMove', () => {
     expect(onlyMove([line('a', { mate: 1 }), line('b', { mate: 1 })], 0.2)).toEqual({ also: ['b'] });
     expect(onlyMove([line('a', { mate: 2 }), line('b', { mate: 3 })], 0.2)).toBeNull();
     expect(onlyMove([line('a', { mate: 2 }), line('b', { cp: 400 })], 0.2)).toEqual({ also: [] });
+  });
+});
+
+describe('answers', () => {
+  it('keeps every move about as good as the best, up to the limit', () => {
+    expect(answers([line('a', { cp: 600 }), line('b', { cp: 20 })], 0.2, 3)).toEqual({ also: [] });
+    expect(answers([line('a', { cp: 600 }), line('b', { cp: 550 }), line('c', { cp: 0 })], 0.2, 3)).toEqual({ also: ['b'] });
+  });
+  it('rejects when more moves are good than allowed', () => {
+    const lines = ['a', 'b', 'c', 'd'].map((m) => line(m, { cp: 500 }));
+    expect(answers(lines, 0.2, 3)).toBeNull();
+  });
+  it('counts only other mates as answers when there is a mate', () => {
+    expect(answers([line('a', { mate: 2 }), line('b', { mate: 3 }), line('c', { cp: 900 })], 0.2, 3)).toEqual({ also: ['b'] });
   });
 });
 
@@ -136,7 +150,7 @@ describe('dropRepeats', () => {
   it('keeps the first of the same missed move in one game', async () => {
     const { dropRepeats } = await import('../src/mine.ts');
     const p = (gameId: string, ply: number, first: string) => ({ gameId, ply, solution: [first] }) as unknown as import('../src/types.ts').Puzzle;
-    const stats = { positionsScanned: 0, candidates: 0, rejected: {} as Record<string, number> };
+    const stats = { positionsScanned: 0, candidates: 0, multiAnswer: 0, rejected: {} as Record<string, number> };
     const kept = dropRepeats([p('a', 16, 'c6b4'), p('a', 14, 'c6b4'), p('a', 18, 'c6b4'), p('a', 20, 'e7e5'), p('b', 16, 'c6b4')], stats);
     expect(kept.map((k) => `${k.gameId}${k.ply}`)).toEqual(['a14', 'b16', 'a20']);
     expect(stats.rejected.repeat).toBe(2);

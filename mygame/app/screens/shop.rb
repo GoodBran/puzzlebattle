@@ -5,20 +5,21 @@ class ShopScreen
     @game = game
     @run = game.run
     @stock = room[:stock]
-    @note = 'Every coin here was earned by your own brain, and spends on your own brain. Nothing here plays the move for you.'
-    @note_color = :light
+    @note = "Buy something. Or don't."
+    @note_color = :text
   end
 
   def card_rect(i)
-    [440 + (i % 2) * 412, 160 + (i / 2).to_i * 150, 396, 136]
+    [330 + (i % 3) * 306, 116 + (i / 3).to_i * 250, 290, 234]
   end
 
   def leave_rect
-    [24, 600, 392, 64]
+    [40, 620, 260, 68]
   end
 
   def tick(args)
-    out = args.outputs.primitives
+    out = Fx.out
+    Fx.embers(0.08)
     mouse = args.inputs.mouse
     kb = args.inputs.keyboard
     @stock.each_with_index do |_, i|
@@ -33,53 +34,51 @@ class ShopScreen
 
   def buy(i)
     item = @stock[i]
-    case @run.buy(@stock, i)
-    when :ok
-      @note = "#{item[:name]}. A pleasure. Spend it wisely."
-      @note_color = :good
-    when :poor
-      @note = "#{item[:name]} costs #{item[:price]}. You have #{@run.gold}. Come back richer."
-      @note_color = :danger
-    when :full
-      @note = 'Your hearts are already full. Keep your gold.'
-      @note_color = :dim
-    when :sold
-      @note = 'That one is gone.'
-      @note_color = :dim
+    x, y, w, h = card_rect(i)
+    result = @run.buy(@stock, i)
+    if result == :ok
+      Sfx.play('buy', 0.7)
+      Sfx.play('relic', 0.6) if item[:relic]
+      Fx.burst(x + w / 2, y + 70, :gold, 26, speed: 6, life: 40, size: 6, glow: true)
+      gx, gy = Hud.gold_center
+      Fx.text("-#{item[:price]}", gx, gy + 30, :gold, 40)
+    else
+      Sfx.play('deny', 0.5)
+      Fx.shake(3, 8)
     end
+    @note, @note_color = {
+      ok: ['Pleasure doing business.', :text], poor: ['Come back richer.', :accent],
+      full: ['Your hearts are full.', :text], sold: ['Sold out.', :text]
+    }[result] || [@note, @note_color]
   end
 
   def render(out, mouse)
     out << UI.rect(0, 0, UI::W, UI::H, :bg)
-    Hud.render(out, @run, 'The Pawnbroker', "FLOOR #{@run.floor_index + 1} · SHOP ROOM")
-    UI.panel(out, 24, 120, 392, 460, :paper, :ink, :paper_edge)
-    out << UI.rect(48, 144, 160, 160, :ink)
-    UI.sprite(out, 52, 148, 152, 152, 'sprites/monsters/pawnbroker.png')
-    UI.text(out, 224, 150, 'PAWNBROKER', 18, :accent)
-    UI.paragraph(out, 224, 176, 'Buys nothing. Sells everything.', 18, :muted, 176, 22)
-    UI.paragraph(out, 48, 324, @note, 20, @note_color == :light ? :text : (@note_color == :dim ? :muted : (@note_color == :good ? '#3f7a1e' : :accent)), 344, 26)
-    UI.text(out, 48, 500, 'IN YOUR BAG', 16, :muted)
-    bag = "Hint scroll x#{@run.items['hint']} · Undo potion x#{@run.items['undo']}"
-    UI.text(out, 48, 522, bag, 18, :text)
-    relics = @run.relics.map { |id| RELICS[id][:name] }.join(', ')
-    UI.paragraph(out, 48, 546, relics.empty? ? 'No relics yet' : relics, 16, :muted, 344, 20)
-    UI.text(out, 440, 124, 'WARES · RESTOCKED EACH FLOOR', 18, :dim)
-    UI.text(out, 1256, 118, "YOUR GOLD #{@run.gold}", 26, :gold, anchor_x: 1, font: UI::NUM_FONT)
+    Hud.render(out, @run, 'The Pawnbroker')
+    out << UI.rect(40, 116, 260, 260, :edge)
+    out << UI.rect(44, 120, 252, 252, :ink)
+    bob = (Math.sin(Kernel.tick_count / 20.0) * 3).round
+    UI.sprite(out, 50, 126 + bob, 240, 240, 'sprites/monsters/pawnbroker.png')
+    UI.bubble(out, 40, 400, 260, @note, 30, @note_color, :up)
     @stock.each_with_index do |item, i|
       x, y, w, h = card_rect(i)
       afford = item[:price] <= @run.gold
       sold = item[:sold]
       hot = UI.hover?(mouse, [x, y, w, h]) && afford && !sold
       UI.panel(out, x, y, w, h, hot ? :gold : (sold ? :panel : :paper), :ink, hot || sold ? nil : :paper_edge)
-      out << UI.rect(x + 16, y + 16, 72, 72, :ink)
-      UI.sprite(out, x + 22, y + 22, 60, 60, "sprites/items/#{item[:icon]}.png", a: sold ? 80 : 255)
-      kind = item[:relic] ? "RELIC · #{RELICS[item[:relic]][:rarity]}" : (item[:id] == 'heart' ? 'HEALING' : 'CONSUMABLE')
-      UI.text(out, x + 104, y + 14, kind, 14, sold ? :dim : :accent)
-      UI.text(out, x + 104, y + 32, item[:name], 22, sold ? :dim : :text)
-      UI.paragraph(out, x + 104, y + 60, item[:desc], 16, sold ? :dim : :muted, w - 120, 19)
-      price = sold ? 'SOLD' : (afford ? "#{item[:price]} gold" : "Need #{item[:price] - @run.gold} more")
-      UI.text(out, x + 24, y + h - 34, price, 18, sold ? :dim : (afford ? :text : :accent))
+      out << UI.rect(x + w / 2 - 44, y + 16, 88, 88, :ink)
+      UI.sprite(out, x + w / 2 - 36, y + 24, 72, 72, "sprites/items/#{item[:icon]}.png", a: sold ? 80 : 255)
+      UI.text(out, x + w / 2, y + 112, item[:name], 32, sold ? :dim : :text, anchor_x: 0.5)
+      UI.text(out, x + w / 2, y + 148, item[:desc], 24, sold ? :dim : :muted, anchor_x: 0.5)
+      if sold
+        UI.text(out, x + w / 2, y + h - 48, 'SOLD', 36, :dim, anchor_x: 0.5)
+      else
+        pw = UI.width(item[:price].to_s, 40, UI::NUM_FONT) + 36
+        px = x + w / 2 - pw / 2
+        UI.sprite(out, px, y + h - 44, 28, 28, 'sprites/items/coin.png', a: afford ? 255 : 120)
+        UI.text(out, px + 36, y + h - 54, item[:price].to_s, 40, afford ? :text : :accent, font: UI::NUM_FONT)
+      end
     end
-    UI.button(out, *leave_rect, 'Ent', 'Leave the shop', true, UI.hover?(mouse, leave_rect))
+    UI.button(out, *leave_rect, 'Ent', 'Leave', true, UI.hover?(mouse, leave_rect))
   end
 end

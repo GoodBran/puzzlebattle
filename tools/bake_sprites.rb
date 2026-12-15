@@ -227,3 +227,16 @@ ITEMS.each do |name, (rows, colors)|
 end
 
 puts "baked #{PIECE_ROLES.size * 2} pieces and #{MONSTERS.size} monsters into #{ROOT}"
+
+# A soft vignette for the edges of the screen: white with alpha rising toward
+# the corners, drawn tinted (black normally, red when you are hurt).
+VW = 320
+VH = 180
+vignette = Array.new(VW * VH) do |i|
+  x = (i % VW + 0.5) / VW * 2 - 1
+  y = (i / VW + 0.5) / VH * 2 - 1
+  d = Math.sqrt(x * x * 0.8 + y * y * 1.1)
+  a = ((d - 0.55) / 0.75).clamp(0.0, 1.0)
+  [255, 255, 255, (a * a * (3 - 2 * a) * 255).round]
+end
+png("#{ROOT}/fx/vignette.png", VW, VH, vignette)

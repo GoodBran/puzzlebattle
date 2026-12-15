@@ -6,12 +6,22 @@ class RunEndScreen
     @run = game.run
     @room = room
     @info = info
-    @board = BoardView.new(60, 226, 46)
+    @board = BoardView.new(60, 150, 56)
     if (p = info[:puzzle])
       @session = PuzzleSession.new(p)
       @board.flipped = @session.player_color == 'b'
       @answer = @session.position.move_from_uci(p['solution'].first)
     end
+    @tick = 0
+    Sfx.play('victory', 0.8) if @run.won? && !ELEVEN_MUSIC['victory']
+  end
+
+  def fireworks
+    return unless @tick % 40 == 1 && @tick < 600
+    x = 200 + rand(880)
+    y = 120 + rand(260)
+    Fx.burst(x, y, [:gold, :danger, :good, :light][rand(4)], 40, speed: 7, life: 60, size: 5, glow: true, gravity: 0.08)
+    Sfx.play('coin', 0.3, 0.7 + rand * 0.6)
   end
 
   def new_rect
@@ -23,7 +33,10 @@ class RunEndScreen
   end
 
   def tick(args)
-    out = args.outputs.primitives
+    @tick += 1
+    out = Fx.out
+    Fx.embers(@run.won? ? 0.6 : 0.03)
+    fireworks if @run.won?
     mouse = args.inputs.mouse
     kb = args.inputs.keyboard
     if UI.clicked?(mouse, new_rect) || kb.key_down.enter || kb.key_down.n
@@ -50,49 +63,46 @@ class RunEndScreen
     foe = if @room && @room[:type] == :boss then @room[:boss][:name]
           else "The #{MONSTER_NAMES[p['monster']] || 'Ghost'}"
           end
-    UI.text(out, 60, 40, "RUN OVER · FLOOR #{@run.floor_index + 1}, ROOM #{@run.stats[:rooms]}", 20, :dim)
-    UI.text(out, 60, 66, "#{foe} got you", 56, :danger)
-    UI.text(out, 60, 140, 'You go back to the surface, but the ghosts remember you too.', 22, :light)
-    UI.text(out, 60, 196, 'THE MOVE YOU MISSED', 18, :dim)
+    UI.text(out, 60, 40, "#{foe} got you", 64, :danger, font: UI::TITLE_FONT)
     marks = { last: @answer ? [@answer.from, @answer.to] : [] }
     @board.render(out, @session.position, marks)
     san = @session.solution_san
-    UI.panel(out, 640, 226, 616, 150, :paper, :ink, :paper_edge)
-    UI.text(out, 664, 244, 'THE ANSWER', 16, :accent)
-    UI.text(out, 664, 266, san.join(' '), 36, :text)
-    played = @info[:played] ? "Today you tried #{@info[:played]}." : ''
-    real = p['played'] ? "In your real game you played #{p['played']['san']}." : ''
-    UI.paragraph(out, 664, 316, "#{real} #{played}", 18, :muted, 570, 24)
+    UI.panel(out, 600, 150, 640, 130, :paper, :ink, :paper_edge)
+    UI.text(out, 624, 164, 'THE ANSWER', 24, :accent)
+    UI.text(out, 624, 194, "#{san.first}!", 64, '#3f7a1e')
+    UI.text(out, 900, 214, "You tried #{@info[:played]}", 30, :muted) if @info[:played]
   end
 
   def render_won(out)
-    UI.text(out, 60, 40, "ALL #{Run::FLOORS} FLOORS CLEARED", 20, :dim)
-    UI.text(out, 60, 66, 'The dungeon is quiet', 56, :gold)
-    UI.paragraph(out, 60, 140, 'Every boss built from your losses has fallen. Your games made them; your moves beat them. New blunders will dig new rooms.', 22, :light, 1100, 30)
-    UI.text(out, 60, 300, 'BOSSES BEATEN', 18, :dim)
+    UI.text(out, 60, 40, 'The dungeon is quiet', 64, :gold, font: UI::TITLE_FONT)
+    UI.text(out, 60, 124, "All #{Run::FLOORS} floors cleared. Every boss has fallen.", 32, :light)
     @run.floors.each_with_index do |f, i|
-      UI.panel(out, 60 + i * 400, 330, 380, 120, :panel, :ink, '#5f9a2e')
-      UI.text(out, 84 + i * 400, 346, "FLOOR #{i + 1}", 16, :good)
-      UI.paragraph(out, 84 + i * 400, 368, f[:boss][:name], 24, :light, 340, 28)
+      x = 60 + i * 400
+      UI.panel(out, x, 200, 380, 140, :panel, :ink, '#5f9a2e')
+      UI.sprite(out, x + 20, 220, 72, 72, 'sprites/monsters/lich.png', a: 140)
+      UI.text(out, x + 106, 226, "Floor #{i + 1}", 24, :good)
+      UI.paragraph(out, x + 106, 256, f[:boss][:name], 32, :light, 250, 34)
     end
   end
 
   def render_stats(out)
     s = @run.stats
     first = s[:puzzles] > 0 ? "#{(100.0 * s[:first_try] / s[:puzzles]).round}%" : '-'
-    stats = [['ROOMS', s[:rooms].to_s], ['FLOORS', s[:floors].to_s], ['FIRST-TRY', first], ['BEST STREAK', s[:best_streak].to_s], ['GOLD', @run.gold.to_s]]
+    stats = [['Rooms', s[:rooms].to_s], ['Floors', s[:floors].to_s], ['First try', first], ['Best streak', s[:best_streak].to_s], ['Gold', @run.gold.to_s]]
     stats.each_with_index do |(label, value), i|
-      x = 640 + (i % 3) * 210
-      y = @run.won? ? 470 : 410
-      x = 60 + i * 200 if @run.won?
-      next if !@run.won? && i > 2
-      UI.panel(out, x, y, 190, 110, :panel, :ink, :edge)
-      UI.text(out, x + 95, y + 14, label, 16, :dim, anchor_x: 0.5)
-      UI.text(out, x + 95, y + 34, value, 52, :light, anchor_x: 0.5, font: UI::NUM_FONT)
-    end
-    best = s[:best]
-    if best && @run.won?
-      UI.text(out, 60, 600, "Best moment: the Ghost of Move #{best[:puzzle]['moveNumber']} in #{UI.clock(best[:seconds])}, first try.", 18, :dim)
+      if @run.won?
+        x = 60 + i * 236
+        y = 380
+        w = 220
+      else
+        next if i > 2
+        x = 600 + i * 218
+        y = 310
+        w = 204
+      end
+      UI.panel(out, x, y, w, 130, :panel, :ink, :edge)
+      UI.text(out, x + w / 2, y + 18, label, 26, :dim, anchor_x: 0.5)
+      UI.text(out, x + w / 2, y + 48, value, 60, :light, anchor_x: 0.5, font: UI::NUM_FONT)
     end
   end
 end

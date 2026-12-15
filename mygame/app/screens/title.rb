@@ -9,32 +9,39 @@ class TitleScreen
 
   def tick(args)
     @tick += 1
-    out = args.outputs.primitives
+    out = Fx.out
+    Fx.embers(0.5)
     mouse = args.inputs.mouse
     kb = args.inputs.keyboard
     out << UI.rect(0, 0, UI::W, UI::H, :bg)
     render_stairs(out)
     data = @game.data
-    UI.text(out, 860, 120, 'A CHESS ROGUELIKE MADE FROM YOUR OWN GAMES', 18, :dim, anchor_x: 0.5)
-    UI.text(out, 860, 150, 'BLUNDER DUNGEON', 64, :gold, anchor_x: 0.5)
-    UI.paragraph(out, 640, 250, 'Every mistake you made is waiting down there. Beat them in the dungeon so you stop making them on the board.', 22, :light, 460, 30)
+    UI.text(out, 860, 110, 'BLUNDER', 96, :gold, anchor_x: 0.5, font: UI::TITLE_FONT)
+    UI.text(out, 860, 200, 'DUNGEON', 96, :gold, anchor_x: 0.5, font: UI::TITLE_FONT)
+    UI.text(out, 860, 312, 'Your chess mistakes became monsters.', 32, :light, anchor_x: 0.5)
     monsters = {}
     (data['puzzles'] || []).each { |p| monsters[p['monster']] = true }
     bosses = (data['bosses'] || []).length
-    UI.panel(out, 640, 360, 440, 120, :panel, :ink, :edge)
-    UI.text(out, 664, 376, "FROM #{@game.source.upcase}", 18, :dim)
-    UI.text(out, 664, 402, "#{@game.puzzle_count} blunders", 34, :gold)
-    UI.text(out, 664, 442, "#{monsters.length} monsters · #{bosses} bosses", 22, :light)
+    [[@game.puzzle_count, 'blunders'], [monsters.length, 'monsters'], [bosses, 'bosses']].each_with_index do |(n, label), i|
+      x = 660 + i * 140
+      UI.text(out, x + 60, 372, n.to_s, 56, :gold, anchor_x: 0.5, font: UI::NUM_FONT)
+      UI.text(out, x + 60, 428, label, 26, :dim, anchor_x: 0.5)
+    end
     if @game.puzzle_count.zero?
-      UI.paragraph(out, 640, 520, 'No puzzles yet. Run the miner, then copy puzzles.json into mygame/data/.', 20, :danger, 440)
+      UI.paragraph(out, 640, 500, 'No puzzles yet. Run the miner first.', 28, :danger, 440)
       return
     end
     pulse = (@tick / 30).to_i.even?
-    btn = [640, 520, 440, 72]
+    btn = [640, 500, 440, 80]
     hot = UI.hover?(mouse, btn)
+    Sfx.play('tick', 0.4) if hot && !@was_hot
+    @was_hot = hot
     UI.button(out, *btn, nil, pulse || hot ? 'DESCEND  v' : 'DESCEND', true, hot)
-    UI.text(out, 860, 606, 'Enter or click to start a run', 18, :dim, anchor_x: 0.5)
-    @game.new_run if UI.clicked?(mouse, btn) || kb.key_down.enter || kb.key_down.space
+    UI.text(out, 860, 610, Sfx.muted? ? 'Sound off (M)' : 'M to mute', 24, :dim, anchor_x: 0.5)
+    return unless UI.clicked?(mouse, btn) || kb.key_down.enter || kb.key_down.space
+    Sfx.play('descend', 0.8)
+    Fx.shake(5, 20)
+    @game.new_run
   end
 
   # The stone archway and steps, after the title design.

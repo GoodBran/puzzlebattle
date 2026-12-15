@@ -1,13 +1,14 @@
 # The floor map: rooms in columns, the path you took, and the rooms you can
-# walk into next. Click a lit room (or press 1-3) to enter it.
+# walk into next. Click a glowing room (or press 1-3) to enter it; hover any
+# room to see what is in it.
 class MapScreen
-  MAP_X = 340
-  COL_W = 100
-  MAP_Y = 230
-  LANE_H = 140
+  MAP_X = 150
+  COL_W = 196
+  MAP_Y = 200
+  LANE_H = 150
   REWARDS = {
-    ghost: '+20 gold', echo: '+15 gold', elite: '+45 gold and a relic', shop: 'Spend your gold',
-    shrine: 'Heal 1 heart', boss: '+70 gold, a relic, heal 1'
+    ghost: '+20 gold', echo: '+15 gold', elite: '+45 gold, relic', shop: 'Buy items',
+    shrine: 'Heal a heart', boss: '+70 gold, relic'
   }
 
   def initialize(game)
@@ -18,21 +19,26 @@ class MapScreen
 
   def tick(args)
     @tick += 1
-    out = args.outputs.primitives
+    out = Fx.out
+    Fx.embers(0.12)
     mouse = args.inputs.mouse
     kb = args.inputs.keyboard
     floor = @run.floor
     out << UI.rect(0, 0, UI::W, UI::H, :bg)
-    Hud.render(out, @run, floor[:name], "FLOOR #{@run.floor_index + 1} OF #{Run::FLOORS} · THEME FROM YOUR LOSSES")
-    render_floors(out)
-    render_map(out, floor, mouse)
+    Hud.render(out, @run, floor[:name])
     choices = @run.available
+    render_map(out, floor, mouse, choices)
     render_choices(out, choices, mouse)
-    render_legend(out)
+    render_tooltip(out, floor, mouse)
+    hover = choices.find { |id| UI.hover?(mouse, node_rect(id)) || UI.hover?(mouse, card_rect(choices.index(id))) }
+    Sfx.play('tick', 0.35) if hover && hover != @hover
+    @hover = hover
     choices.each_with_index do |id, i|
       hit = UI.clicked?(mouse, node_rect(id)) || UI.clicked?(mouse, card_rect(i)) ||
             (i == 0 && kb.key_down.one) || (i == 1 && kb.key_down.two) || (i == 2 && kb.key_down.three)
       next unless hit
+      x, y, s, = node_rect(id)
+      Fx.burst(x + s / 2, y + s / 2, :gold, 24, speed: 5, life: 30, size: 5, glow: true)
       room = @run.enter(id)
       @game.enter_room(room) if room
       return
@@ -44,7 +50,7 @@ class MapScreen
   end
 
   def node_size(n)
-    n[:type] == :boss ? 84 : 52
+    n[:type] == :boss ? 112 : 76
   end
 
   def node_rect(id)
@@ -55,108 +61,100 @@ class MapScreen
   end
 
   def card_rect(i)
-    [920, 160 + i * 140, 336, 124]
+    [40 + i * 410, 632, 394, 64]
   end
 
-  def render_floors(out)
-    UI.text(out, 24, 124, 'THE DUNGEON', 18, :dim)
-    @run.floors.each_with_index do |f, i|
-      y = 150 + i * 150
-      now = i == @run.floor_index
-      done = i < @run.floor_index
-      UI.panel(out, 24, y, 260, 134, now ? :gold : :panel, :ink, now ? nil : (done ? '#5f9a2e' : :edge))
-      label = done ? 'CLEARED' : (now ? 'NOW' : 'AHEAD')
-      fg = now ? :ink : (done ? :good : :light)
-      UI.text(out, 44, y + 16, "FLOOR #{i + 1} · #{label}", 18, now ? :ink : :dim)
-      UI.paragraph(out, 44, y + 38, f[:name], 22, fg, 220, 26)
-      UI.text(out, 44, y + 96, "Boss: #{f[:boss][:name]}", 16, now ? :ink : :dim) if i <= @run.floor_index
-      UI.text(out, 44, y + 96, 'Boss: ???', 16, :dim) if i > @run.floor_index
-    end
+  ICONS = { shop: 'sprites/items/coin.png', shrine: 'sprites/items/flower.png', boss: 'sprites/monsters/lich.png' }
+
+  def icon(n)
+    return ICONS[n[:type]] if ICONS[n[:type]]
+    return nil if n[:type] == :start
+    "sprites/monsters/#{PuzzleRoom::MONSTER_SPRITES[@run.floor[:theme]] || 'ghost'}.png"
   end
 
-  def render_map(out, floor, mouse)
-    UI.panel(out, 300, 120, 600, 490, :ink, :edge, nil, false)
-    UI.text(out, 324, 136, 'CHOOSE YOUR PATH', 18, :dim)
+  def render_map(out, floor, mouse, choices)
+    UI.panel(out, 40, 108, 1200, 508, :ink, :edge, nil, false)
     floor[:edges].each do |a, b|
-      na = @run.node_info(a)
-      nb = @run.node_info(b)
-      x1, y1 = node_xy(na)
-      x2, y2 = node_xy(nb)
+      x1, y1 = node_xy(@run.node_info(a))
+      x2, y2 = node_xy(@run.node_info(b))
       color = if @run.edge_taken?(a, b) then :good
               elsif a == @run.node then :gold
               else :edge
               end
-      UI.line(out, x1, y1, x2, y2, color, a == @run.node || @run.edge_taken?(a, b) ? 5 : 3)
+      UI.line(out, x1, y1, x2, y2, color, a == @run.node || @run.edge_taken?(a, b) ? 6 : 3)
     end
     floor[:nodes].each_value do |n|
       state = @run.node_state(n[:id])
-      x, y, s, = node_rect(n[:id])
+      x, y, sz, = node_rect(n[:id])
       t = Run::ROOM_TYPES[n[:type]]
-      hot = state == :next && UI.hover?(mouse, [x, y, s, s])
-      if state == :here
-        out << UI.rect(x - 6, y - 6, s + 12, s + 12, :gold)
-      elsif state == :next
-        ring = hot || (@tick / 24).to_i.even? ? :light : :gold
-        out << UI.rect(x - 4, y - 4, s + 8, s + 8, ring)
+      hot = state == :next && UI.hover?(mouse, [x, y, sz, sz])
+      if state == :next
+        grow = hot ? 6 : ((@tick / 20).to_i.even? ? 4 : 2)
+        out << UI.rect(x - grow - 2, y - grow - 2, sz + grow * 2 + 4, sz + grow * 2 + 4, hot ? :light : :gold)
+      elsif state == :here
+        out << UI.rect(x - 6, y - 6, sz + 12, sz + 12, :gold)
       else
-        out << UI.rect(x + 4, y + 4, s, s, :ink)
+        out << UI.rect(x + 5, y + 5, sz, sz, :ink)
       end
-      out << UI.rect(x, y, s, s, :ink)
-      out << UI.rect(x + 3, y + 3, s - 6, s - 6, t[:color])
-      glyph = n[:type] == :boss ? 'B' : t[:glyph]
-      UI.text(out, x + s / 2, y + (s - (n[:type] == :boss ? 48 : 30)) / 2, glyph, n[:type] == :boss ? 48 : 30, :ink, anchor_x: 0.5, font: UI::NUM_FONT)
-      out << UI.rect(x, y, s, s, :bg, state == :skip ? 170 : 90) if state == :skip || state == :later
-      if state == :here
-        UI.text(out, x + s / 2, y + s + 8, 'YOU', 16, :gold, anchor_x: 0.5)
+      out << UI.rect(x, y, sz, sz, n[:type] == :elite ? :gold : :ink)
+      out << UI.rect(x + 4, y + 4, sz - 8, sz - 8, t[:color])
+      path = icon(n)
+      if path
+        k = n[:type] == :boss ? 80 : 48
+        UI.sprite(out, x + (sz - k) / 2, y + (sz - k) / 2, k, k, path, a: n[:type] == :echo ? 140 : 255)
       end
+      out << UI.rect(x, y, sz, sz, :bg, state == :skip ? 170 : 100) if state == :skip || state == :later
+      if state == :next
+        i = choices.index(n[:id])
+        out << UI.rect(x - 10, y - 10, 28, 28, :ink)
+        UI.text(out, x + 4, y - 9, (i + 1).to_s, 26, :gold, anchor_x: 0.5)
+      end
+    end
+    here = @run.node_info(@run.node)
+    hx, hy = node_xy(here)
+    bob = (Math.sin(@tick / 12.0) * 4).round
+    UI.sprite(out, hx - 24, hy - 70 + bob, 48, 48, 'sprites/pieces/wp.png')
+  end
+
+  # The rooms you can walk into next, as buttons along the bottom.
+  def render_choices(out, choices, mouse)
+    choices.each_with_index do |id, i|
+      n = @run.node_info(id)
+      hot = UI.hover?(mouse, card_rect(i)) || UI.hover?(mouse, node_rect(id))
+      x, y, w, h = card_rect(i)
+      UI.panel(out, x, y, w, h, hot ? :gold : :paper, :ink, hot ? nil : :paper_edge)
+      out << UI.rect(x + 12, y + 14, 36, 36, :ink)
+      UI.text(out, x + 30, y + 16, (i + 1).to_s, 28, :gold, anchor_x: 0.5)
+      UI.text(out, x + 60, y + 14, room_title(n), 30, :text)
+      UI.text(out, x + w - 16, y + 16, REWARDS[n[:type]] || '', 26, :accent, anchor_x: 1)
     end
   end
 
-  def render_choices(out, choices, mouse)
-    UI.text(out, 920, 124, 'CHOOSE YOUR NEXT ROOM', 18, :dim)
-    choices.each_with_index do |id, i|
-      n = @run.node_info(id)
-      t = Run::ROOM_TYPES[n[:type]]
-      rect = card_rect(i)
-      hot = UI.hover?(mouse, rect) || UI.hover?(mouse, node_rect(id))
-      x, y, w, h = rect
-      UI.panel(out, x, y, w, h, hot ? :gold : :paper, :ink, hot ? nil : :paper_edge)
-      out << UI.rect(x + 16, y + 16, 44, 44, :ink)
-      out << UI.rect(x + 19, y + 19, 38, 38, t[:color])
-      UI.text(out, x + 38, y + 24, t[:glyph], 28, :ink, anchor_x: 0.5, font: UI::NUM_FONT)
-      UI.text(out, x + 72, y + 14, "#{i + 1}", 18, :muted)
-      UI.text(out, x + 90, y + 14, room_title(n), 22, :text)
-      UI.paragraph(out, x + 72, y + 42, room_desc(n), 16, :muted, w - 90, 20)
-      UI.text(out, x + 72, y + h - 30, REWARDS[n[:type]] || '', 16, :accent)
-    end
+  # Whatever room the mouse is over: its name and what it pays.
+  def render_tooltip(out, floor, mouse)
+    n = floor[:nodes].values.find { |m| m[:type] != :start && UI.hover?(mouse, node_rect(m[:id])) }
+    return unless n
+    x, y, sz, = node_rect(n[:id])
+    title = room_title(n)
+    reward = REWARDS[n[:type]] || ''
+    w = [UI.width(title, 30), UI.width(reward, 24)].max + 40
+    tx = [[x + sz / 2 - w / 2, 48].max, 1232 - w].min
+    ty = y + sz + 14
+    ty = y - 96 if ty + 80 > 612
+    UI.panel(out, tx, ty, w, 80, :paper, :ink, :paper_edge)
+    UI.text(out, tx + 20, ty + 10, title, 30, :text)
+    UI.text(out, tx + 20, ty + 44, reward, 24, :accent)
   end
 
   def room_title(n)
+    m = MONSTER_NAMES[@run.floor[:theme]] || 'Ghost'
     case n[:type]
     when :boss then @run.floor[:boss][:name]
-    when :ghost, :echo
-      m = MONSTER_NAMES[@run.floor[:theme]]
-      n[:type] == :ghost && m ? "Ghost · #{m}" : Run::ROOM_TYPES[n[:type]][:name]
+    when :ghost then m
+    when :echo then 'Echo'
+    when :elite then "Elite #{m}"
+    when :shop then 'Pawnbroker'
     else Run::ROOM_TYPES[n[:type]][:name]
     end
-  end
-
-  def room_desc(n)
-    return @run.floor[:boss][:about] if n[:type] == :boss
-    Run::ROOM_TYPES[n[:type]][:desc]
-  end
-
-  def render_legend(out)
-    x = 300
-    %i[ghost echo elite shop shrine boss].each do |type|
-      t = Run::ROOM_TYPES[type]
-      out << UI.rect(x, 630, 28, 28, :ink)
-      out << UI.rect(x + 2, 632, 24, 24, t[:color])
-      UI.text(out, x + 14, 632, t[:glyph], 20, :ink, anchor_x: 0.5, font: UI::NUM_FONT)
-      UI.text(out, x + 36, 634, t[:name], 18, :dim)
-      x += 110
-    end
-    UI.text(out, 24, 630, 'Click a glowing room,', 18, :dim)
-    UI.text(out, 24, 654, 'or press 1, 2 or 3.', 18, :dim)
   end
 end

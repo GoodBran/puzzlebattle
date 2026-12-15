@@ -16,7 +16,10 @@ module UI
     hint_light: '#b9e88a', hint_dark: '#7fb84a', bad_light: '#ff8a7a', bad_dark: '#d9432f'
   }
 
-  FONT = 'fonts/PixelifySans.ttf'
+  # Jersey 15 reads well at every size, digits and chess moves included.
+  # Pixelify Sans is kept for the big display words (no digits in those).
+  FONT = 'fonts/Jersey15.ttf'
+  TITLE_FONT = 'fonts/PixelifySans.ttf'
   NUM_FONT = 'fonts/Jersey10.ttf'
 
   @rgb = {}
@@ -49,6 +52,33 @@ module UI
     }.merge(rgb(color))
   end
 
+  # A speech bubble: paper with an ink edge and a tail on the left pointing
+  # at whoever speaks. Returns its height.
+  def self.bubble(out, x, y, w, str, size, color = :text, tail = :left)
+    lines = wrap(str, size, w - 40)
+    h = lines.length * (size + 4) + 28
+    if tail == :up
+      out << rect(x + 30, y - 14, 18, 18, :ink)
+      out << rect(x + 34, y - 8, 10, 12, :paper)
+    else
+      out << rect(x - 14, y + 18, 18, 18, :ink)
+      out << rect(x - 8, y + 22, 12, 10, :paper)
+    end
+    out << rect(x, y, w, h, :ink)
+    out << rect(x + 4, y + 4, w - 8, h - 8, :paper)
+    if tail == :up
+      out << rect(x + 34, y - 4, 10, 8, :paper)
+    else
+      out << rect(x - 4, y + 22, 8, 10, :paper)
+    end
+    ty = y + 14
+    lines.each do |l|
+      text(out, x + 20, ty, l, size, color)
+      ty += size + 4
+    end
+    h
+  end
+
   def self.sprite(out, x, y, w, h, path, opts = {})
     out << { x: x, y: H - y - h, w: w, h: h, path: path }.merge(opts)
   end
@@ -56,10 +86,10 @@ module UI
   # Width of a string, from DragonRuby's text measure (size_enum 0 is 22 px).
   def self.width(str, size, font = FONT)
     if $gtk
-      w, = $gtk.calcstringbox(str, (size - 22) / 2.0, font)
+      w, = $gtk.calcstringbox(str.to_s, (size - 22) / 2.0, font)
       w
     else
-      str.length * size * 0.55
+      str.to_s.length * size * 0.45
     end
   end
 
@@ -113,13 +143,14 @@ module UI
   def self.button(out, x, y, w, h, key, label, enabled = true, hot = false)
     fill = enabled ? (hot ? :gold : :paper) : :panel
     panel(out, x, y, w, h, fill, :ink, enabled ? :paper_edge : nil)
+    size = h >= 64 ? 30 : 26
     if key
-      kw = key.length > 1 ? 52 : 32
-      out << rect(x + 12, y + (h - 32) / 2, kw, 32, enabled ? (hot ? :ink : :gold) : :locked)
-      text(out, x + 12 + kw / 2, y + (h - 32) / 2 + 4, key, 20, enabled && hot ? :gold : :ink, anchor_x: 0.5)
-      text(out, x + 24 + kw, y + (h - 24) / 2, label, 20, enabled ? :text : :dim)
+      kw = key.length > 1 ? 56 : 36
+      out << rect(x + 12, y + (h - 36) / 2, kw, 36, enabled ? (hot ? :ink : :gold) : :locked)
+      text(out, x + 12 + kw / 2, y + (h - 36) / 2 + 5, key, 24, enabled && hot ? :gold : :ink, anchor_x: 0.5)
+      text(out, x + 26 + kw, y + (h - size) / 2 - 2, label, size, enabled ? :text : :dim)
     else
-      text(out, x + w / 2, y + (h - 24) / 2, label, 22, enabled ? :text : :dim, anchor_x: 0.5)
+      text(out, x + w / 2, y + (h - size) / 2 - 2, label, size, enabled ? :text : :dim, anchor_x: 0.5)
     end
     [x, y, w, h]
   end

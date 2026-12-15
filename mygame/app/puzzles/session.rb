@@ -11,6 +11,8 @@ class PuzzleSession
     @position = Position.from_fen(puzzle['fen'])
     @solution = puzzle['solution'] || []
     @also = puzzle['alsoAccepted'] || []
+    # Another winning first move => its whole line, so the replies follow it.
+    @alternatives = puzzle['alternatives'] || {}
     @step = 0
     @status = :player
     @mistakes = 0
@@ -47,6 +49,7 @@ class PuzzleSession
       @mistakes += 1
       return :wrong
     end
+    switch_line(move.uci)
     advance(move)
     if @step >= @solution.length || @position.checkmate?
       @status = :solved
@@ -109,6 +112,13 @@ class PuzzleSession
     return true if @step == 0 && @also.include?(uci)
     # Any mate on the last move counts, even one the engine didn't pick.
     @step == @solution.length - 1 && @position.play(move).checkmate?
+  end
+
+  # After a different winning first move, the rest of the puzzle follows its line.
+  def switch_line(uci)
+    return unless @step == 0 && uci != expected
+    line = @alternatives[uci]
+    @solution = line if line && line[0] == uci
   end
 
   def advance(move)

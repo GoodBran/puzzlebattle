@@ -100,6 +100,8 @@ export interface Puzzle {
   solutionSan: string[];
   /** Other moves that also count as correct for the first move (two mates in one, for example). */
   alsoAccepted: string[];
+  /** Each other correct first move => its whole line (first move, reply, ...). */
+  alternatives: Record<string, string[]>;
   kind: PuzzleKind;
   mateIn?: number;
   motifs: Motif[];
@@ -144,6 +146,7 @@ export interface MineOutput {
     positionsScanned: number;
     candidates: number;
     puzzles: number;
+    multiAnswer: number;
     rejected: Record<string, number>;
     seconds: number;
   };

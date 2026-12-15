@@ -14,7 +14,7 @@
 #                              (solving every room, or failing the first
 #                              puzzle with die) and shoots the end screen
 module Snapshot
-  WAIT = 20
+  WAIT = 14
   SEED = 1234
 
   def self.update(args)

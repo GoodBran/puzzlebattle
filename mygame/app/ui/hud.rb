@@ -1,29 +1,42 @@
-# The run's status strip: hearts, gold, items and relics. Drawn at the top
-# of the map and room screens.
+# The run's status strip across the top: which floor, where you are, and
+# icons for hearts, gold, hint scrolls, undo potions and relics. No labels:
+# the icons say what they are.
 module Hud
-  def self.render(out, run, title, subtitle, x = 24, y = 20, w = 1232)
-    UI.panel(out, x, y, w, 80, :panel, :ink, :edge)
-    UI.text(out, x + 24, y + 14, subtitle, 18, :dim)
-    UI.text(out, x + 24, y + 32, title, 34, :gold)
-    hx = x + w - 600
-    UI.text(out, hx, y + 14, 'HP', 18, :dim)
+  Y = 16
+  H = 72
+  HEART_X = 640
+  GOLD_X = 800
+  BAG_X = 930
+  RELIC_X = 1090
+
+  def self.heart_center(i)
+    [HEART_X + i * 34 + 14, Y + H / 2]
+  end
+
+  def self.gold_center
+    [GOLD_X + 60, Y + H / 2]
+  end
+
+  def self.render(out, run, title)
+    UI.panel(out, 24, Y, 1232, H, :panel, :ink, :edge)
+    # floor pips: done, here, ahead
+    Run::FLOORS.times do |i|
+      color = i < run.floor_index ? :good : (i == run.floor_index ? :gold : :locked)
+      out << UI.rect(44, Y + 16 + i * 14, 10, 10, color)
+    end
+    UI.text(out, 70, Y + 14, title, 40, :gold)
     run.max_hp.times do |i|
-      UI.sprite(out, hx + i * 30, y + 38, 24, 24, 'sprites/items/heart.png', a: i < run.hp ? 255 : 50)
+      UI.sprite(out, HEART_X + i * 34, Y + 22, 28, 28, 'sprites/items/heart.png', a: i < run.hp ? 255 : 45)
     end
-    gx = hx + 170
-    UI.text(out, gx, y + 14, 'GOLD', 18, :dim)
-    UI.text(out, gx, y + 30, run.gold.to_s, 36, :gold, font: UI::NUM_FONT)
-    ix = gx + 90
-    UI.text(out, ix, y + 14, 'BAG', 18, :dim)
-    UI.sprite(out, ix, y + 38, 24, 24, 'sprites/items/scroll.png')
-    UI.text(out, ix + 28, y + 34, "x#{run.items['hint']}", 26, :light, font: UI::NUM_FONT)
-    UI.sprite(out, ix + 70, y + 38, 24, 24, 'sprites/items/potion.png')
-    UI.text(out, ix + 98, y + 34, "x#{run.items['undo']}", 26, :light, font: UI::NUM_FONT)
-    rx = ix + 150
-    UI.text(out, rx, y + 14, 'RELICS', 18, :dim)
+    UI.sprite(out, GOLD_X, Y + 22, 28, 28, 'sprites/items/coin.png')
+    UI.text(out, GOLD_X + 36, Y + 14, run.gold.to_s, 44, :gold, font: UI::NUM_FONT)
+    UI.sprite(out, BAG_X, Y + 22, 28, 28, 'sprites/items/scroll.png')
+    UI.text(out, BAG_X + 32, Y + 16, run.items['hint'].to_s, 36, :light, font: UI::NUM_FONT)
+    UI.sprite(out, BAG_X + 70, Y + 22, 28, 28, 'sprites/items/potion.png')
+    UI.text(out, BAG_X + 102, Y + 16, run.items['undo'].to_s, 36, :light, font: UI::NUM_FONT)
     run.relics.each_with_index do |id, i|
-      UI.sprite(out, rx + i * 23, y + 39, 22, 22, "sprites/items/#{RELICS[id][:icon]}.png")
+      out << UI.rect(RELIC_X + i * 32, Y + 20, 30, 30, :ink)
+      UI.sprite(out, RELIC_X + i * 32 + 3, Y + 23, 24, 24, "sprites/items/#{RELICS[id][:icon]}.png")
     end
-    UI.text(out, rx, y + 40, 'none yet', 18, :locked) if run.relics.empty?
   end
 end

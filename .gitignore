@@ -7,3 +7,8 @@
 /mygame/tmp/
 /mygame/errors/
 /mygame/builds/
+
+# Secrets and raw ElevenLabs downloads (tools/gen_eleven.py)
+/.env.local
+/eleven_src/
+/lichess_src/

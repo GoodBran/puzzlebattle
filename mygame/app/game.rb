@@ -15,6 +15,7 @@ class Game
 
   def goto(screen)
     @screen = screen
+    Fx.fade_in(12)
   end
 
   def new_run(seed = nil)

@@ -12,7 +12,6 @@ class PuzzleRoom
   MONSTER_SPRITES = {
     'forkSpider' => 'spider', 'loosePieceGoblin' => 'goblin', 'pinSerpent' => 'serpent', 'panicImp' => 'imp'
   }
-  TITLES = { ghost: 'GHOST ROOM', echo: 'ECHO ROOM', elite: 'ELITE ROOM', shrine: 'SHRINE', boss: 'BOSS' }
 
   attr_reader :session, :message
 
@@ -21,7 +20,7 @@ class PuzzleRoom
     @run = game.run
     @room = room
     @puzzles = room[:puzzles]
-    @board = BoardView.new(36, 132)
+    @board = BoardView.new(48, 116, 64)
     @tick = 0
     @wrong_in_room = 0
     @phase = 0
@@ -29,7 +28,24 @@ class PuzzleRoom
     @dead_at = nil
     @next_phase_at = nil
     @gains = nil
+    @monster_hit = 0
+    @monster_gone = 0
     open_phase
+    Sfx.play('step', 0.5)
+  end
+
+  # Where effects come from: the monster's portrait, the hearts, the gold.
+  STAGE = [612, 116]
+  PORTRAIT = [STAGE[0] + 84, STAGE[1] + 84]
+  GOLD_AT = Hud.gold_center
+
+  def heart_at(i)
+    Hud.heart_center(i)
+  end
+
+  # Floating words over the board: NICE!, HINT, POTION.
+  def pop(word, color, size = 56)
+    Fx.text(word, @board.x + 256, @board.y + 200, color, size)
   end
 
   def boss?
@@ -54,43 +70,34 @@ class PuzzleRoom
     @wrong_here = 0
     @started = @tick
     @lantern_lit = false
+    @monster_gone = 0
     if boss?
-      say(:boss, "Phase #{@phase + 1} of #{@puzzles.length}. #{boss_taunt}", :light)
+      say(boss_taunt)
     elsif shrine?
-      say(:shrine, "A quiet room. #{task_line} Take your time: mistakes cost nothing here.", :good)
+      say('Rest here. Mistakes are free.')
     else
-      say(:ghost, opening_line)
+      say(opening_line)
     end
   end
 
-  def say(who, text, color = :light)
-    @speaker = who
+  # What the monster says, in a few words.
+  def say(text, color = :text)
     @message = text
     @message_color = color
   end
 
   def opening_line
-    "You played #{played_san} here and it cost you. #{task_line} I'm waiting."
+    return 'Same trick. New board.' if echo?
+    played_san ? "Remember #{played_san}? I do." : 'Remember me?'
   end
 
   def boss_taunt
-    [
-      "In your real game you played #{played_san}. #{task_line}",
-      "#{played_san} again? Not this time. #{task_line}",
-      "Last phase. This line is longer, and you lost it before. #{task_line}"
-    ][[@phase, 2].min]
+    return 'You lost this one. Again?' unless played_san
+    ["Remember #{played_san}?", "#{played_san} again? Go on.", 'Last phase. Long line.'][[@phase, 2].min]
   end
 
   def played_san
     puzzle['played'] && puzzle['played']['san']
-  end
-
-  def task_line
-    case puzzle['kind']
-    when 'mate' then "There is mate in #{puzzle['mateIn']}."
-    when 'defense' then 'Something was about to hit you.'
-    else 'There was a better move.'
-    end
   end
 
   def seconds
@@ -114,10 +121,17 @@ class PuzzleRoom
     end
     if @reply_at && @tick >= @reply_at
       @reply_at = nil
+      before = @session.position
       move = @session.play_reply!
-      say(speaker_enemy, "#{@last_reply_san}. Your move again.") if move
+      if move
+        say("#{@last_reply_san}. Your move.")
+        moved(before, move, true)
+      end
     end
     lantern
+    Fx.embers(boss? ? 0.35 : (shrine? ? 0.04 : 0.08))
+    @monster_hit -= 1 if @monster_hit > 0
+    @monster_gone += 1 if @gains && @monster_gone < 60
     @bad = nil if @bad_until && @tick > @bad_until
     if @gains
       leave if kb.key_down.enter || kb.key_down.space || UI.clicked?(mouse, continue_rect)
@@ -125,11 +139,7 @@ class PuzzleRoom
       use_hint if kb.key_down.h || UI.clicked?(mouse, hint_rect)
       handle_mouse(mouse) unless @dead_at || @next_phase_at
     end
-    render(args.outputs.primitives, mouse)
-  end
-
-  def speaker_enemy
-    boss? ? :boss : (shrine? ? :shrine : :ghost)
+    render(Fx.out, mouse)
   end
 
   def lantern
@@ -137,7 +147,9 @@ class PuzzleRoom
     return if seconds < LANTERN_SECONDS
     @lantern_lit = true
     @session.hint!
-    say(:oracle, 'The Patient Lantern flickers over the piece to move.', :gold)
+    Sfx.play('hint', 0.5)
+    sparkle_hint
+    pop('LANTERN', :gold, 44)
   end
 
   def hint_ok?
@@ -148,7 +160,9 @@ class PuzzleRoom
     return unless hint_ok? && @run.use_hint!
     @session.hint!
     @session.hint! if @run.relic?('oracle_eye')
-    say(:oracle, @session.hints == 1 ? 'The scroll lights the piece to move.' : 'The scroll shows where it goes.', :gold)
+    Sfx.play('hint', 0.6)
+    sparkle_hint
+    pop('HINT', :good, 48)
   end
 
   def leave
@@ -160,9 +174,10 @@ class PuzzleRoom
     if mouse.click
       sq = @board.square_at(mouse.click)
       if sq && @selected && sq != @selected && !own_piece?(sq)
-        attempt(@selected, sq)
+        attempt(@selected, sq, true)
         @selected = nil
       elsif sq && own_piece?(sq)
+        Sfx.play('pick', 0.5) unless @selected == sq
         @selected = sq
         @drag = { from: sq, x: mouse.click.x, y: UI::H - mouse.click.y, x0: mouse.click.x, y0: mouse.click.y, moved: false }
       else
@@ -190,20 +205,25 @@ class PuzzleRoom
     piece && @session.position.own?(piece, @session.player_color)
   end
 
-  def attempt(from, to)
+  def attempt(from, to, slide = false)
     pos = @session.position
     candidates = pos.legal_moves_from(from).select { |m| m.to == to }
     return if candidates.empty?
     move = candidates.find { |m| m.promo.nil? || m.promo == @session.promotion_for(from, to) } || candidates.first
     san = pos.san(move)
     @last_san = san
-    case @session.try(move)
+    result = @session.try(move)
+    moved(pos, move, slide) unless result == :wrong
+    case result
     when :wrong then wrong(san, to)
     when :correct
+      Sfx.play('correct', 0.55)
+      hit_monster(4)
       reply_move = @session.position.move_from_uci(@session.expected)
       @last_reply_san = reply_move ? @session.position.san(reply_move) : @session.expected
       @reply_at = @tick + REPLY_DELAY
-      say(:you, "#{san}! Good. Now watch the reply.", :good)
+      pop('NICE!', :good)
+      say('Hmph. Lucky.')
     when :solved then solved(san)
     end
   end
@@ -211,151 +231,246 @@ class PuzzleRoom
   def wrong(san, to)
     @bad = to
     @bad_until = @tick + FLASH
+    bx, by = @board.center(to)
     if shrine?
-      say(:shrine, "#{san}? The shrine forgives it. Look again.", :dim)
+      Sfx.play('deny', 0.4)
+      Fx.burst(bx, by, :dim, 8, speed: 2, life: 20, size: 5, gravity: 0)
+      say('Look again. No harm done.')
       return
     end
     @run.miss(puzzle) if @wrong_here.zero?
     blow = @run.wrong_move!(@wrong_in_room)
     @wrong_here += 1
     @wrong_in_room += 1
+    Fx.burst(bx, by, :danger, 14, speed: 4, life: 26, size: 6)
     case blow
-    when :free then say(:you, "#{san}? Not that. Your Second Wind takes the blow.", :gold)
-    when :undo then say(:you, "#{san}? Not that. An undo potion takes the blame; you keep the heart.", :gold)
-    when :hurt then say(speaker_enemy, "#{san}? Not that. You lose a heart.", :danger)
-    when :phoenix then say(:you, "#{san}... you fall, and the Phoenix Feather lifts you up with 2 hearts.", :gold)
+    when :free
+      Sfx.play('shield', 0.6)
+      Fx.rise(bx, by, :light, 14, 50)
+      pop('SECOND WIND', :light, 44)
+      say("#{san}? Missed me.")
+    when :undo
+      Sfx.play('potion', 0.6)
+      Fx.rise(bx, by, '#ff8a7a', 16, 50)
+      pop('POTION', '#ff8a7a', 48)
+      say("#{san}? Lucky potion.")
+    when :hurt
+      lose_heart
+      say("#{san}? Ha!", :accent)
+    when :phoenix
+      lose_heart
+      Sfx.play('phoenix', 0.7)
+      Fx.flash('#ff8a3a', 120, 30)
+      Fx.burst(heart_at(0)[0] + 30, 70, '#ff8a3a', 40, speed: 7, life: 50, glow: true, gravity: -0.05)
+      pop('REBORN', '#ff8a3a')
+      say('You... rose again?')
     when :dead
-      say(speaker_enemy, "#{san}? That was your last heart. The answer was #{@session.solution_san.join(' ')}.", :danger)
+      lose_heart
+      Sfx.play('death', 0.8)
+      Fx.flash(:danger, 140, 50)
+      Fx.shake(10, 40)
+      say("Gotcha. It was #{@session.solution_san.first}.", :accent)
       @dead_at = @tick + DEATH_DELAY
     end
   end
 
   def solved(san)
     if boss? && @phase < @puzzles.length - 1
-      say(:you, "#{san}! Phase #{@phase + 1} broken. The boss staggers...", :good)
+      pop('PHASE BROKEN', :gold, 48)
+      say('Argh! Not yet...', :accent)
       @next_phase_at = @tick + PHASE_DELAY
+      Sfx.play('boss_hit', 0.8)
+      Fx.shake(9, 22)
+      Fx.flash(:light, 90, 12)
+      hit_monster(30)
+      Fx.burst(*PORTRAIT, :danger, 40, speed: 8, life: 45, size: 7, glow: true)
+      Fx.burst(*PORTRAIT, :gold, 20, speed: 6, life: 40, size: 5, glow: true)
       return
     end
     @room_seconds = seconds
     @gains = @run.finish_room(@room, @wrong_in_room.zero?, @room_seconds)
     word = boss? ? 'DEFEATED' : (shrine? ? 'HEALED' : 'BANISHED')
-    say(:you, "#{san}! #{word}. Press Enter to go on.", :gold)
+    celebrate
+    say(shrine? ? 'Rested. Go on.' : 'Nooo...!', :accent)
+    pop("#{word}!", shrine? ? :good : :gold, 60)
+  end
+
+  # ---- effects ----
+
+  # A move lands: a slide (when it was clicked or is the reply), a knock or
+  # a crunch, and dust where it lands.
+  def moved(before, move, slide)
+    capture = before[move.to] || move.flag == :ep
+    @board.animate(move.from, move.to, before[move.from]) if slide
+    Sfx.play(capture ? 'capture' : 'place', 0.7, slide && before[move.from] && before.turn != @session.player_color ? 0.85 : 1.0)
+    x, y = @board.center(move.to)
+    if capture
+      Fx.burst(x, y, :paper_edge, 18, speed: 5, life: 30, size: 6)
+      Fx.shake(3, 6)
+    else
+      Fx.burst(x, y + 20, :sq_light, 6, speed: 2, life: 18, size: 4, angle: -Math::PI / 2, spread: 2.4, gravity: 0.1)
+    end
+  end
+
+  def hit_monster(ticks)
+    @monster_hit = [@monster_hit, ticks + 10].max
+  end
+
+  def lose_heart
+    Sfx.play('wrong', 0.75)
+    Fx.shake(7, 16)
+    Fx.hurt(45)
+    x, y = heart_at(@run.hp)
+    Fx.burst(x, y, :danger, 20, speed: 5, life: 40, size: 6)
+    Fx.text('-1', x, y + 20, :danger, 40)
+  end
+
+  def sparkle_hint
+    @session.hint_squares.each do |sq|
+      x, y = @board.center(sq)
+      Fx.rise(x, y + 20, :gold, 12, 50)
+    end
+  end
+
+  def celebrate
+    if boss?
+      Sfx.play('boss_die', 0.9)
+      Fx.shake(14, 50)
+      Fx.flash(:light, 200, 40)
+      Fx.burst(*PORTRAIT, :danger, 80, speed: 12, life: 70, size: 8, glow: true)
+      Fx.burst(*PORTRAIT, :gold, 60, speed: 9, life: 80, size: 6, glow: true)
+    elsif shrine?
+      Sfx.play('heal', 0.7)
+      Fx.rise(*PORTRAIT, :good, 30, 120)
+    else
+      Sfx.play('banish', 0.8)
+      Fx.flash(:light, 110, 18)
+      Fx.rise(*PORTRAIT, '#cfe7e3', 40, 120, size: 7)
+      Fx.burst(*PORTRAIT, :gold, 30, speed: 7, life: 45, size: 5, glow: true)
+    end
+    if @gains && @gains[:gold] > 0
+      Fx.coins(PORTRAIT[0], PORTRAIT[1], GOLD_AT[0], GOLD_AT[1], [(@gains[:gold] / 5).to_i, 20].min)
+      Fx.text("+#{@gains[:gold]}", GOLD_AT[0], GOLD_AT[1] + 40, :gold, 44)
+      Sfx.play('coin', 0.5)
+    end
+    if @gains && @gains[:heal] > 0
+      Fx.text("+#{@gains[:heal]}", heart_at(@run.hp - 1)[0], 110, :good, 40)
+    end
   end
 
   # ---- drawing ----
 
   def hint_rect
-    [560, 470, 340, 56]
+    [STAGE[0], 616, 300, 64]
   end
 
   def continue_rect
-    [916, 470, 340, 56]
+    [STAGE[0] + 316, 616, 328, 64]
   end
 
   def render(out, mouse)
     out << UI.rect(0, 0, UI::W, UI::H, :bg)
-    title = boss? ? @room[:boss][:name] : room_title
-    Hud.render(out, @run, title, "FLOOR #{@run.floor_index + 1} · #{TITLES[@room[:type]]}")
+    Hud.render(out, @run, boss? ? @room[:boss][:name] : room_title)
     marks = {
       last: @session.last_move, hint: @session.hint_squares, bad: @bad, selected: @selected,
       dests: @selected ? @session.position.legal_moves_from(@selected).map(&:to) : [],
       drag: @drag && @drag[:moved] ? @drag : nil
     }
     @board.render(out, @session.position, marks)
-    side = @session.player_color == 'w' ? 'White' : 'Black'
-    UI.text(out, 276, 630, "You are #{side} · #{task_short}", 20, :gold, anchor_x: 0.5)
-    render_moves(out)
-    boss? ? render_boss(out) : render_enemy(out)
-    render_dialog(out)
+    render_stage(out)
+    render_task(out)
     render_buttons(out, mouse)
-    render_footer(out)
+    if @dead_at
+      k = 1.0 - (@dead_at - @tick) / DEATH_DELAY.to_f
+      out << UI.rect(0, 0, UI::W, UI::H, '#2a0000', (k * 200).to_i)
+    end
+  end
+
+  # A Lichess puzzle with the trick you just met, not one of your own games.
+  def echo?
+    puzzle && puzzle['source'] == 'lichess'
   end
 
   def room_title
     return 'The Shrine' if shrine?
     name = MONSTER_NAMES[puzzle['monster']] || 'Ghost'
-    @room[:type] == :elite ? "Elite #{name}" : "The Ghost of Move #{puzzle['moveNumber']}"
+    return "Echo of the #{name}" if echo?
+    @room[:type] == :elite ? "Elite #{name}" : name
   end
 
-  def task_short
+  def task_text
     case puzzle['kind']
-    when 'mate' then "mate in #{puzzle['mateIn']}"
-    when 'defense' then 'spot the danger'
-    else 'find the best move'
+    when 'mate' then "Mate in #{puzzle['mateIn']}"
+    when 'defense' then 'Spot the danger'
+    else 'Find the best move'
     end
   end
 
-  def render_moves(out)
+  KIND = { ghost: ['GHOST', :danger], echo: ['ECHO', :dim], elite: ['ELITE', :danger],
+           shrine: ['SHRINE', :good], boss: ['BOSS', :danger] }
+
+  # The monster, its kind and what it says.
+  def render_stage(out)
+    x, y = STAGE
+    out << UI.rect(x, y, 168, 168, :edge)
+    out << UI.rect(x + 4, y + 4, 160, 160, :ink)
+    path = if boss?
+             b = @room[:boss]
+             b[:guardian] ? "sprites/monsters/#{MONSTER_SPRITES[b[:monster]] || 'ghost'}.png" : 'sprites/monsters/lich.png'
+           elsif shrine? then 'sprites/items/flower.png'
+           else "sprites/monsters/#{MONSTER_SPRITES[puzzle['monster']] || 'ghost'}.png"
+           end
+    portrait(out, path)
+    label, color = KIND[@room[:type]] || KIND[:ghost]
+    UI.text(out, x + 196, y + 2, label, 26, color)
+    if boss?
+      @puzzles.each_with_index do |_, i|
+        c = i < @phase || (i == @phase && @gains) ? :good : (i == @phase ? :gold : :locked)
+        out << UI.rect(x + 280 + i * 30, y + 8, 22, 22, :ink)
+        out << UI.rect(x + 283 + i * 30, y + 11, 16, 16, c)
+      end
+    end
+    UI.bubble(out, x + 196, y + 46, 448, @message.to_s, 30, @message_color)
+  end
+
+  # The task in big letters, your colour, the moves to find and the clock.
+  def render_task(out)
+    x = STAGE[0]
+    UI.text(out, x, 318, task_text, 60, :gold, font: UI::TITLE_FONT)
+    color = @session.player_color
+    out << UI.rect(x, 390, 52, 52, color == 'w' ? :sq_dark : :sq_light)
+    UI.sprite(out, x + 2, 392, 48, 48, "sprites/pieces/#{color}k.png")
+    UI.text(out, x + 64, 398, color == 'w' ? 'You play White' : 'You play Black', 30, :light)
     total = @session.player_moves_total
-    UI.text(out, 36, 664, 'MOVES', 16, :dim)
     total.times do |i|
-      out << UI.rect(100 + i * 28, 662, 22, 22, :ink)
-      out << UI.rect(103 + i * 28, 665, 16, 16, i < @session.player_moves_done ? :good : :locked)
+      done = i < @session.player_moves_done
+      out << UI.rect(x + i * 40, 462, 32, 32, done ? :good : (i == @session.player_moves_done ? :gold : :edge))
+      out << UI.rect(x + i * 40 + 4, 466, 24, 24, done ? :good : :ink)
     end
-    UI.text(out, 516, 664, UI.clock(@gains ? @room_seconds : seconds), 24, :light, anchor_x: 1, font: UI::NUM_FONT)
-  end
-
-  def render_enemy(out)
-    p = puzzle
-    UI.panel(out, 560, 120, 696, 170, :paper, :ink, :paper_edge)
-    out << UI.rect(578, 138, 134, 134, :ink)
-    sprite = MONSTER_SPRITES[p['monster']] || 'ghost'
-    UI.sprite(out, 581, 141, 128, 128, "sprites/monsters/#{sprite}.png")
-    name = MONSTER_NAMES[p['monster']] || 'Ghost'
-    UI.text(out, 730, 140, "MONSTER · #{name.upcase}", 18, :accent)
-    UI.text(out, 730, 160, room_title, 30, :text)
-    date = (p['playedAt'] || '')[0, 10]
-    born = "Born #{date} in your #{p['timeClass']} game vs #{p['opponent']} (#{p['opponentRating']}). " \
-           "You were #{p['color']} and went from #{pct(p['winBefore'])} to #{pct(p['winAfter'])} to win."
-    UI.paragraph(out, 730, 200, born, 18, :muted, 500, 24)
-  end
-
-  def render_boss(out)
-    boss = @room[:boss]
-    UI.panel(out, 560, 120, 696, 170, :paper, :ink, :paper_edge)
-    out << UI.rect(578, 138, 134, 134, :ink)
-    UI.sprite(out, 581, 141, 128, 128, boss[:guardian] ? "sprites/monsters/#{MONSTER_SPRITES[boss[:monster]] || 'ghost'}.png" : 'sprites/monsters/lich.png')
-    UI.text(out, 730, 140, "BOSS · FLOOR #{@run.floor_index + 1}", 18, :accent)
-    UI.text(out, 730, 160, boss[:name], 30, :text)
-    UI.paragraph(out, 730, 198, boss[:about], 18, :muted, 500, 24)
-    UI.text(out, 730, 252, 'PHASES', 16, :muted)
-    @puzzles.each_with_index do |_, i|
-      color = i < @phase || (i == @phase && @gains) ? :good : (i == @phase ? :gold : :locked)
-      out << UI.rect(810 + i * 40, 248, 30, 26, :ink)
-      out << UI.rect(813 + i * 40, 251, 24, 20, color)
+    UI.text(out, x + total * 40 + 8, 462, total == 1 ? '1 move' : "#{total} moves", 28, :dim)
+    UI.text(out, 1256, 458, UI.clock(@gains ? @room_seconds : seconds), 40, :dim, anchor_x: 1, font: UI::NUM_FONT)
+    if @run.stats[:rooms] <= 1 && !@gains && @session.player_moves_done.zero?
+      UI.text(out, x, 548, 'Drag a piece, or click it and then a square.', 26, :dim)
     end
   end
 
-  def pct(x)
-    "#{(x.to_f * 100).round}%"
-  end
-
-  def render_dialog(out)
-    UI.panel(out, 560, 310, 696, 140, :ink, :edge, nil, false)
-    who = { ghost: 'GHOST', you: 'YOU', oracle: 'ORACLE', boss: (@room[:boss] || {})[:name].to_s.upcase, shrine: 'SHRINE' }[@speaker] || ''
-    UI.text(out, 580, 326, who, 18, @speaker == :you ? :dim : :gold)
-    UI.paragraph(out, 580, 348, @message, 20, @message_color, 650, 27)
+  # The monster breathes, flinches red when hit, and fades away when beaten.
+  def portrait(out, path)
+    x, y = STAGE
+    bob = (Math.sin(@tick / 14.0) * 3).round
+    hx = @monster_hit > 0 ? ((rand - 0.5) * @monster_hit * 0.6).round : 0
+    a = 255 - (@monster_gone * 255 / 60)
+    a = 0 if a < 0
+    UI.sprite(out, x + 8 + hx, y + 8 + bob, 152, 152, path, a: a)
+    if @monster_hit > 0
+      UI.sprite(out, x + 8 + hx, y + 8 + bob, 152, 152, path, r: 255, g: 60, b: 40, a: [@monster_hit * 12, 200].min, blendmode_enum: 2)
+    end
   end
 
   def render_buttons(out, mouse)
-    label = "Hint scroll  x#{@run.items['hint']}"
-    UI.button(out, *hint_rect, 'H', label, hint_ok? && !@gains, UI.hover?(mouse, hint_rect) && hint_ok?)
-    if @gains
-      UI.button(out, *continue_rect, 'Ent', boss? ? 'Claim your reward' : 'Continue', true, true)
-    end
-  end
-
-  def render_footer(out)
-    if @gains || @dead_at
-      UI.text(out, 560, 550, "Solution: #{@session.solution_san.join(' ')}", 20, @gains ? :good : :danger)
-    else
-      UI.text(out, 560, 550, 'Drag a piece, or click it and then its square.', 18, :dim)
-    end
-    potions = @run.items['undo']
-    note = potions > 0 ? "An undo potion (#{potions} left) takes the blame for your next wrong move." : 'No undo potions: a wrong move costs a heart.'
-    note = 'Mistakes cost nothing in the shrine.' if shrine?
-    UI.text(out, 560, 590, note, 18, :dim)
-    UI.paragraph(out, 560, 626, "#{puzzle['opening'] || 'Unknown opening'} · #{puzzle['gameUrl']}", 16, :locked, 696, 20)
+    UI.button(out, *hint_rect, 'H', "Hint  x#{@run.items['hint']}", hint_ok? && !@gains, UI.hover?(mouse, hint_rect) && hint_ok?)
+    return unless @gains
+    UI.button(out, *continue_rect, 'Ent', boss? ? 'Claim reward' : 'Continue', true, true)
   end
 end
 

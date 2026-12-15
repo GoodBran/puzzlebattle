@@ -61,4 +61,15 @@ class SessionTest < Minitest::Test
     assert_equal 'n', s.promotion_for(Position.parse_square('a7'), Position.parse_square('a8'))
     assert_equal 'q', s.promotion_for(Position.parse_square('a1'), Position.parse_square('a2'))
   end
+
+  def test_another_winning_move_follows_its_own_line
+    p = LINE.merge('alsoAccepted' => ['c6d4'], 'alternatives' => { 'c6d4' => %w[c6d4 c2d1 d4e2] })
+    s = PuzzleSession.new(p)
+    assert_equal :correct, s.try(move(s, 'c6d4'))
+    s.play_reply!
+    assert_equal 'c2d1'.slice(0, 2), Position.square_name(s.last_move[0])
+    assert_equal :wrong, s.try(move(s, 'b4d3')) unless s.position.move_from_uci('b4d3').nil?
+    assert_equal :solved, s.try(move(s, 'd4e2'))
+    assert_equal 'Nd4', s.solution_san.first
+  end
 end

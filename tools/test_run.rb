@@ -134,4 +134,19 @@ class RunTest < Minitest::Test
     assert_equal 3, run.items['hint']
     assert_equal 50, run.gold
   end
+
+  def test_echo_rooms_use_the_floor_s_lichess_puzzles
+    d = data
+    d['echoes'] = (0...3).flat_map do |f|
+      %w[forkSpider pinSerpent].flat_map { |m| (0...4).map { |i| { 'id' => "e#{f}#{m}#{i}", 'monster' => m, 'floor' => f, 'source' => 'lichess', 'solution' => %w[a] } } }
+    end
+    run = Run.new(d, 13)
+    room = run.build_room(:echo)
+    p = room[:puzzles].first
+    assert_equal 'lichess', p['source']
+    assert_equal 0, p['floor']
+    assert_equal 'lichess', Run.new(data.merge('echoes' => d['echoes']), 1).build_room(:echo)[:puzzles].first['source']
+    # Without the set, an echo is one of your own puzzles.
+    refute Run.new(data, 13).build_room(:echo)[:puzzles].first['source']
+  end
 end

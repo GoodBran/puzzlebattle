@@ -76,7 +76,7 @@ async function main() {
   }
 
   const pool = new EnginePool(Number(values.threads), values.engine!, path.join(cacheDir, 'evals.jsonl'));
-  const stats: MineStats = { positionsScanned: 0, candidates: 0, rejected: {} };
+  const stats: MineStats = { positionsScanned: 0, candidates: 0, multiAnswer: 0, rejected: {} };
   const puzzles: Puzzle[] = [];
   let done = 0;
   const progress = () => {
@@ -116,6 +116,7 @@ async function main() {
       positionsScanned: stats.positionsScanned,
       candidates: stats.candidates,
       puzzles: puzzles.length,
+      multiAnswer: stats.multiAnswer,
       rejected: stats.rejected,
       seconds: (Date.now() - started) / 1000,
     },
