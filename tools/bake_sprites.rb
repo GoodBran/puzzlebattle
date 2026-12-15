@@ -192,4 +192,38 @@ MONSTERS = {
 }
 
 MONSTERS.each { |name, (rows, colors)| bake("#{ROOT}/monsters/#{name}.png", rows, colors) }
+
+# Bosses and the shopkeeper, from the design canvas.
+MONSTERS2 = {
+  'lich' => [%w[....o.o..o.o.... ....ococcoco.... ...occcccccco... ..ohhffffffhho.. ..ohffffffffho.. .ohfeeffffeefho. .ohfeeffffeefho. .ohffffooffffho. .ohhfofoofofhho. .ohhhffffffhhho. ohhhhhoffohhhhho ohhhhhhoohhhhhho ohhhhhhhhhhhhhho ohhhhhhhhhhhhhho .ohhohhhhhhohho. .oo.oooooooo.oo.],
+             { 'o' => '#0a0304', 'c' => '#ffc94a', 'h' => '#9a3324', 'f' => '#f3d9c4', 'e' => '#ff4b3a' }],
+  'pawnbroker' => [%w[.....oooooo..... .....okkkko..... .....okkkko..... ...oooooooooo... .....obbbbo..... ....obebbebo.... ....obbbbbbo.... ....obmmmmbo.... .....obbbbo..... ....obbbbbbo.... ...obbbbbbbbo... ...obbbbbbbbo... ..obbbbbbbbbbo.. ..obbbbbbbbbbo.. .oooooooooooooo. ................],
+                   { 'o' => '#0a0304', 'k' => '#3a1512', 'b' => '#e8b48f', 'e' => '#0a0304', 'm' => '#a3221b' }]
+}
+MONSTERS2.each { |name, (rows, colors)| bake("#{ROOT}/monsters/#{name}.png", rows, colors) }
+
+# Items and relic icons, 12 x 12. The first four are from the shop design.
+ITEMS = {
+  'scroll' => [%w[.oooooooooo. ofeeeeeeeefo .offffffffo. .ofoooooffo. .offffffffo. .ofoooooofo. .offffffffo. .ofooooffffo .offffffffo. ofeeeeeeeefo .oooooooooo. ............],
+               { 'o' => '#0a0304', 'f' => '#f3d9c4', 'e' => '#ffc94a' }],
+  'potion' => [%w[....oooo.... ....offo.... .....oo..... ....offo.... ...offffo... ..offffffo.. .offeeeeffo. .oeeeeeeeeo. .oeeheeeeeo. .oeeeeeeeeo. ..oeeeeeeo.. ...oooooo...],
+               { 'o' => '#0a0304', 'f' => '#f3d9c4', 'e' => '#ff4b3a', 'h' => '#ffd0c8' }],
+  'lantern' => [%w[....oooo.... ....o..o.... ...oooooo... ..offffffo.. ..ofeeeefo.. ..ofehhefo.. ..ofeeeefo.. ..ofeeeefo.. ..offffffo.. ...oooooo... ....oooo.... ............],
+                { 'o' => '#0a0304', 'f' => '#9a3324', 'e' => '#ffc94a', 'h' => '#fff1a8' }],
+  'flower' => [%w[............ ....o..o.... ...oeooeo... ..oeeeeeeo.. ..oeehheeo.. ...oeeeeo... ....oooo.... .....fo..... ...ofof..... ....ofof.... .....oo..... ............],
+               { 'o' => '#0a0304', 'f' => '#9bd65a', 'e' => '#9bd65a', 'h' => '#f3d9c4' }],
+  'heart' => [%w[............ ..oo....oo.. .offo..offo. ofhffooffffo ofhffffffffo offffffffffo .offffffffo. ..offffffo.. ...offffo... ....offo.... .....oo..... ............],
+              { 'o' => '#0a0304', 'f' => '#ff4b3a', 'h' => '#ffb0a0' }],
+  'coin' => [%w[............ ...oooooo... ..offffffo.. .ofhffffffo. .ofhfeefffo. .offfefffso. .offfefffso. .offeeefsso. ..offfffso.. ...oooooo... ............ ............],
+             { 'o' => '#0a0304', 'f' => '#ffc94a', 'h' => '#fff1a8', 'e' => '#b87a10', 's' => '#d99a20' }],
+  'feather' => [%w[.........oo. ........ofo. .......offo. ......offfo. .....offfo.. ....offfo... ...offfo.... ..offeo..... ..ofeo...... .oeo........ oeo......... o...........],
+                { 'o' => '#0a0304', 'f' => '#ff8a3a', 'e' => '#ffc94a' }],
+  'eye' => [%w[............ ............ ....oooo.... ..ooffffoo.. .offfeefffo. offfeheefffo offfeeeefffo .offfeefffo. ..ooffffoo.. ....oooo.... ............ ............],
+            { 'o' => '#0a0304', 'f' => '#f3d9c4', 'e' => '#a3221b', 'h' => '#ffffff' }]
+}
+ITEMS.each do |name, (rows, colors)|
+  raise "#{name}: 12 x 12" unless rows.size == 12 && rows.all? { |r| r.size == 12 }
+  bake("#{ROOT}/items/#{name}.png", rows, colors)
+end
+
 puts "baked #{PIECE_ROLES.size * 2} pieces and #{MONSTERS.size} monsters into #{ROOT}"

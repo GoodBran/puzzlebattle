@@ -96,4 +96,47 @@ module UI
     py = H - point.y
     px >= x && px < x + w && py >= y && py < y + h
   end
+
+  # A line `thick` pixels wide, drawn as parallel one-pixel lines.
+  def self.line(out, x1, y1, x2, y2, color, thick = 3)
+    dx = (x2 - x1).abs
+    dy = (y2 - y1).abs
+    thick.times do |i|
+      o = i - (thick - 1) / 2.0
+      ox = dx > dy ? 0 : o
+      oy = dx > dy ? o : 0
+      out << { x: x1 + ox, y: H - y1 - oy, x2: x2 + ox, y2: H - y2 - oy, primitive_marker: :line }.merge(rgb(color))
+    end
+  end
+
+  # A button like the design's: a key cap and a label. Returns its rect.
+  def self.button(out, x, y, w, h, key, label, enabled = true, hot = false)
+    fill = enabled ? (hot ? :gold : :paper) : :panel
+    panel(out, x, y, w, h, fill, :ink, enabled ? :paper_edge : nil)
+    if key
+      kw = key.length > 1 ? 52 : 32
+      out << rect(x + 12, y + (h - 32) / 2, kw, 32, enabled ? (hot ? :ink : :gold) : :locked)
+      text(out, x + 12 + kw / 2, y + (h - 32) / 2 + 4, key, 20, enabled && hot ? :gold : :ink, anchor_x: 0.5)
+      text(out, x + 24 + kw, y + (h - 24) / 2, label, 20, enabled ? :text : :dim)
+    else
+      text(out, x + w / 2, y + (h - 24) / 2, label, 22, enabled ? :text : :dim, anchor_x: 0.5)
+    end
+    [x, y, w, h]
+  end
+
+  def self.hover?(mouse, rect)
+    inside?(mouse, *rect)
+  end
+
+  def self.clicked?(mouse, rect)
+    mouse.click && inside?(mouse.click, *rect)
+  end
+
+  def self.clock(seconds)
+    s = seconds.to_i
+    m = (s / 60).to_i
+    r = s - m * 60
+    "#{m}:#{r < 10 ? '0' : ''}#{r}"
+  end
 end
+

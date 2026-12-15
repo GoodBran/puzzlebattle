@@ -6,14 +6,15 @@ class BoardView
   SQ = 60
   attr_reader :x, :y, :flipped
 
-  def initialize(x, y)
+  def initialize(x, y, sq = SQ)
     @x = x
     @y = y
+    @sq = sq
     @flipped = false
   end
 
   def size
-    SQ * 8
+    @sq * 8
   end
 
   def flipped=(value)
@@ -26,7 +27,7 @@ class BoardView
     rank = sq >> 3
     col = @flipped ? 7 - file : file
     row = @flipped ? rank : 7 - rank
-    [@x + col * SQ, @y + row * SQ]
+    [@x + col * @sq, @y + row * @sq]
   end
 
   def square_at(point)
@@ -34,8 +35,8 @@ class BoardView
     px = point.x - @x
     py = (UI::H - point.y) - @y
     return nil if px < 0 || py < 0 || px >= size || py >= size
-    col = px.to_i / SQ
-    row = py.to_i / SQ
+    col = px.to_i / @sq
+    row = py.to_i / @sq
     col = col.to_i
     row = row.to_i
     file = @flipped ? 7 - col : col
@@ -55,12 +56,12 @@ class BoardView
       color = light ? :hi_light : :hi_dark if last.include?(sq)
       color = light ? :hint_light : :hint_dark if hint.include?(sq)
       color = light ? :bad_light : :bad_dark if marks[:bad] == sq
-      out << UI.rect(sx, sy, SQ, SQ, color)
+      out << UI.rect(sx, sy, @sq, @sq, color)
       if marks[:selected] == sq
-        out << UI.rect(sx, sy, SQ, 4, :gold)
-        out << UI.rect(sx, sy + SQ - 4, SQ, 4, :gold)
-        out << UI.rect(sx, sy, 4, SQ, :gold)
-        out << UI.rect(sx + SQ - 4, sy, 4, SQ, :gold)
+        out << UI.rect(sx, sy, @sq, 4, :gold)
+        out << UI.rect(sx, sy + @sq - 4, @sq, 4, :gold)
+        out << UI.rect(sx, sy, 4, @sq, :gold)
+        out << UI.rect(sx + @sq - 4, sy, 4, @sq, :gold)
       end
     end
     coords(out)
@@ -76,14 +77,14 @@ class BoardView
       sx, sy = square_xy(sq)
       if position[sq]
         out << UI.rect(sx + 2, sy + 2, 10, 10, :ink, 150)
-        out << UI.rect(sx + SQ - 12, sy + SQ - 12, 10, 10, :ink, 150)
+        out << UI.rect(sx + @sq - 12, sy + @sq - 12, 10, 10, :ink, 150)
       else
-        out << UI.rect(sx + SQ / 2 - 6, sy + SQ / 2 - 6, 12, 12, :ink, 150)
+        out << UI.rect(sx + @sq / 2 - 6, sy + @sq / 2 - 6, 12, 12, :ink, 150)
       end
     end
     if drag
       piece = position[drag[:from]]
-      draw_piece(out, piece, drag[:x] - SQ / 2, drag[:y] - SQ / 2) if piece
+      draw_piece(out, piece, drag[:x] - @sq / 2, drag[:y] - @sq / 2) if piece
     end
   end
 
@@ -91,9 +92,12 @@ class BoardView
     color = Position.white?(piece) ? 'w' : 'b'
     path = "sprites/pieces/#{color}#{piece.downcase}.png"
     # 24 x 24 art at 2x is 48 px, centred in the 60 px square, with a soft
-    # shadow (the same sprite in black) so it sits on the board.
-    UI.sprite(out, sx + 8, sy + 7, 48, 48, path, r: 0, g: 0, b: 0, a: 70)
-    UI.sprite(out, sx + 6, sy + 5, 48, 48, path)
+    # shadow (the same sprite in black) so it sits on the board. Smaller
+    # boards scale it down to fit.
+    s = @sq == SQ ? 48 : (@sq * 0.8).to_i
+    pad = ((@sq - s) / 2).to_i
+    UI.sprite(out, sx + pad + 2, sy + pad + 1, s, s, path, r: 0, g: 0, b: 0, a: 70)
+    UI.sprite(out, sx + pad, sy + pad - 1, s, s, path)
   end
 
   def coords(out)
@@ -101,9 +105,9 @@ class BoardView
       rank = @flipped ? i : 7 - i
       file = @flipped ? 7 - i : i
       light_rank = ((@flipped ? 7 : 0) + rank).odd?
-      UI.text(out, @x + 3, @y + i * SQ + 2, (rank + 1).to_s, 16, light_rank ? :sq_dark : :sq_light)
+      UI.text(out, @x + 3, @y + i * @sq + 2, (rank + 1).to_s, 16, light_rank ? :sq_dark : :sq_light)
       file_sq = (@flipped ? 7 : 0) * 8 + file
-      UI.text(out, @x + i * SQ + SQ - 11, @y + size - 17, Position::FILES[file], 14,
+      UI.text(out, @x + i * @sq + @sq - 11, @y + size - 17, Position::FILES[file], 14,
               ((file_sq & 7) + (file_sq >> 3)).odd? ? :sq_dark : :sq_light)
     end
   end
