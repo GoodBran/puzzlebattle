@@ -41,7 +41,11 @@ Dir.mktmpdir('blunder-web') do |stage|
   else
     system('./dragonruby-publish', '--platforms=html5', '--package', 'mygame', chdir: stage, exception: true)
     system('unzip', '-q', "#{stage}/builds/blunderdungeon-html5.zip", '-d', dist, exception: true)
-    File.open("#{dist}/dragonruby-html5-loader.js", 'a') { |loader| loader.puts "\ninstallPlayer();" }
+    # A cold first visit fetches over 150 separate files. Allow more small
+    # downloads to overlap without changing the engine or its cache format.
+    loader = "#{dist}/dragonruby-html5-loader.js"
+    source = File.read(loader).sub('var max_concurrent_downloads = 4;', 'var max_concurrent_downloads = 16;')
+    File.write(loader, source + "\ninstallPlayer();\n")
   end
 
   # The loader compares size and filetime with IndexedDB. The publisher

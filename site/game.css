@@ -139,6 +139,7 @@ article h1 { font-size: clamp(2rem, 9vw, 4rem); }
 #personal #bundled { margin-top: .75rem; }
 #personal label { display: block; color: #ffc94a; margin-bottom: .3rem; }
 #personal input { flex: 1; min-width: 0; color: #fff1cd; background: #170d18; border-color: #b2765b; }
+#personal input::selection { color: #180e19; background: #ffc94a; }
 #personal input:user-invalid, #personal input[aria-invalid] { border-color: #ff926f; }
 #personal :focus-visible { outline: 3px solid #52e5de; outline-offset: 2px; }
 #personal #feedback { color: #ffb394; }
@@ -152,4 +153,9 @@ article h1 { font-size: clamp(2rem, 9vw, 4rem); }
   #personal footer { margin-top: .6rem; padding-top: .45rem; font-size: 1rem; }
   #personal img { width: 32px; height: auto; }
   #personal header { gap: .35rem; }
+}
+@media (max-height: 440px) {
+  #personal { width: min(34rem, calc(100vw - 4rem)); }
+  #personal #confirm-hint { font-size: 1.05rem; margin-bottom: 0; }
+  #personal #bundled { margin-top: .45rem; }
 }
