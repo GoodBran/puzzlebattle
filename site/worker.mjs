@@ -45,8 +45,13 @@ async function publish(request, env, path) {
 
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/_release")) return publish(request, env, pathname);
+    const { hostname, pathname } = new URL(request.url);
+    // The public game domain uses browser challenges. Only the authenticated
+    // upload API is available on the separate Workers CI hostname.
+    if (hostname.endsWith(".workers.dev") && pathname.startsWith("/_release")) return publish(request, env, pathname);
+    if (hostname !== "blunderdungeon.goodbran.com" || pathname.startsWith("/_release")) {
+      return new Response("Not found", { status: 404 });
+    }
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405 });
     if (pathname === "/play" || pathname === "/play/") return Response.redirect(new URL("/", request.url));
     const path = ({ "/": "/index.html", "/credits": "/credits.html" })[pathname] || pathname;

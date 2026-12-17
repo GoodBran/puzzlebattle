@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 
-const base = "https://blunderdungeon.goodbran.com";
+const base = "https://blunderdungeon-site.brancraft.workers.dev";
 const { GITHUB_SHA: revision, DEPLOY_KEY } = process.env;
 if (!DEPLOY_KEY || !/^[a-f0-9]{40}$/.test(revision)) throw new Error("Missing deployment key or commit");
 
@@ -41,6 +41,6 @@ await Promise.all(Array.from({ length: 5 }, async () => {
   }
 }));
 await send("", JSON.stringify({ revision, files }));
-const live = await fetch(base + "/version.json");
+const live = await send("");
 if ((await live.json()).revision !== revision) throw new Error("Live revision mismatch");
-console.log("Published " + base);
+console.log("Published https://blunderdungeon.goodbran.com/");
