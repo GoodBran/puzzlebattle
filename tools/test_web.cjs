@@ -34,7 +34,7 @@ function browser() {
     progressElement: { removeAttribute() {} },
     statusElement: { textContent: "Downloading..." },
   };
-  vm.runInNewContext(script, page);
+  vm.runInNewContext(script + "\ninstallPlayer();", page);
   return { page, files, commands, retry };
 }
 

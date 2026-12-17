@@ -15,6 +15,7 @@
 
 # Generated browser export and local Cloudflare state.
 /site/dist/
+/site/ci/
 /site/.cloudflare/
 /site/.wrangler/
 /site/.dev.vars*

@@ -1,7 +1,3 @@
-// DragonRuby loads its WASM module asynchronously. Pass the same mailbox
-// argument that the desktop launcher uses, within the tab's virtual disk.
-Module.arguments = [".", "--fish", "fish-web"];
-
 function connectStockfish() {
   const folder = GDragonRubyWriteDir + "/tmp/fish-web";
   const request = folder + "/request";
@@ -58,48 +54,54 @@ function connectStockfish() {
   }, 50);
 }
 
-canvasElement.addEventListener("contextmenu", event => event.preventDefault());
-progressElement.hidden = false;
-progressElement.removeAttribute("value");
-const retry = document.getElementById("retry");
-Module.setStatus = text => {
-  if (!text || !retry.hidden) return;
-  const progress = text.match(/(\d+)%/);
-  let message = "Opening the dungeon…";
-  if (progress) {
-    const preparing = text.startsWith("Preparing");
-    progressElement.value = (preparing ? 90 : 0) + Number(progress[1]) * (preparing ? 0.1 : 0.9);
-    message = preparing ? "Setting up the board…" : "Loading the dungeon…";
-  } else if (/failed|error|corrupt|timeout|abort|couldn't|exception|doesn't have/i.test(text)) {
-    progressElement.hidden = true;
-    retry.hidden = false;
-    if (/database/i.test(text)) {
-      message = "Allow this site to store game data in your browser, then reload.";
-    } else if (/WebAssembly|SharedArrayBuffer/i.test(text)) {
-      message = "Open the game in a recent browser that supports WebAssembly and shared memory.";
-    } else {
-      message = "The dungeon couldn’t load. Check your connection and try again.";
+function installPlayer() {
+  // DragonRuby loads its WASM module asynchronously. Pass the same mailbox
+  // argument that the desktop launcher uses, within the tab's virtual disk.
+  Module.arguments = [".", "--fish", "fish-web"];
+
+  canvasElement.addEventListener("contextmenu", event => event.preventDefault());
+  progressElement.hidden = false;
+  progressElement.removeAttribute("value");
+  const retry = document.getElementById("retry");
+  Module.setStatus = text => {
+    if (!text || !retry.hidden) return;
+    const progress = text.match(/(\d+)%/);
+    let message = "Opening the dungeon…";
+    if (progress) {
+      const preparing = text.startsWith("Preparing");
+      progressElement.value = (preparing ? 90 : 0) + Number(progress[1]) * (preparing ? 0.1 : 0.9);
+      message = preparing ? "Setting up the board…" : "Loading the dungeon…";
+    } else if (/failed|error|corrupt|timeout|abort|couldn't|exception|doesn't have/i.test(text)) {
+      progressElement.hidden = true;
+      retry.hidden = false;
+      if (/database/i.test(text)) {
+        message = "Allow this site to store game data in your browser, then reload.";
+      } else if (/WebAssembly|SharedArrayBuffer/i.test(text)) {
+        message = "Open the game in a recent browser that supports WebAssembly and shared memory.";
+      } else {
+        message = "The dungeon couldn’t load. Check your connection and try again.";
+      }
     }
-  }
-  if (statusElement.textContent !== message) statusElement.textContent = message;
-};
-// The loader checks browser support synchronously, before installing these hooks.
-Module.setStatus(statusElement.textContent);
-Module.onAbort = () => Module.setStatus("Startup aborted");
+    if (statusElement.textContent !== message) statusElement.textContent = message;
+  };
+  // The loader checks browser support synchronously, before installing these hooks.
+  Module.setStatus(statusElement.textContent);
+  Module.onAbort = () => Module.setStatus("Startup aborted");
 
-// Emscripten throws "unwind" when handing control to its async frame loop.
-// Keep the loader's error reporting for actual startup failures.
-const reportError = window.onerror;
-window.onerror = (message, source, line, column, error) => {
-  if (error === "unwind" && source.endsWith("/dragonruby-wasm.js")) return true;
-  return reportError(message, source, line, column, error);
-};
+  // Emscripten throws "unwind" when handing control to its async frame loop.
+  // Keep the loader's error reporting for actual startup failures.
+  const reportError = window.onerror;
+  window.onerror = (message, source, line, column, error) => {
+    if (error === "unwind" && source.endsWith("/dragonruby-wasm.js")) return true;
+    return reportError(message, source, line, column, error);
+  };
 
-// The game already has its own interactive title screen.
-Module.startClickToPlay = () => {
-  canvasElement.focus({ focusVisible: false });
-  Module.clickToPlayListener();
-  document.getElementById("loading").remove();
-  // The runtime mounts persistent storage when the game starts.
-  connectStockfish();
-};
+  // The game already has its own interactive title screen.
+  Module.startClickToPlay = () => {
+    canvasElement.focus({ focusVisible: false });
+    Module.clickToPlayListener();
+    document.getElementById("loading").remove();
+    // The runtime mounts persistent storage when the game starts.
+    connectStockfish();
+  };
+}

@@ -1,0 +1,17 @@
+{
+  "name": "blunderdungeon-site",
+  "compatibilityDate": "2026-11-13",
+  "domains": ["blunderdungeon.goodbran.com"],
+  "workersDev": false,
+  "assets": { "runWorkerFirst": true },
+  "env": {
+    "ASSETS": { "type": "assets" },
+    "RELEASES": { "type": "r2", "name": "blunderdungeon-releases" },
+    "DEPLOY_KEY": { "type": "secret" }
+  },
+  "manifest": {
+    "type": "complete",
+    "mainModule": "worker.mjs",
+    "modules": { "worker.mjs": { "type": "esm" } }
+  }
+}

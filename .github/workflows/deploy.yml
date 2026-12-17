@@ -1,0 +1,40 @@
+name: Deploy Blunder Dungeon
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'GoodBran/puzzlebattle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the pinned miner dependencies
+        run: npx --yes pnpm@10.9.0 --dir miner install --frozen-lockfile
+      - name: Test the game, browser and miner
+        run: |
+          ruby -rminitest -e '' || sudo gem install minitest -v 5.25.5 --no-document
+          ruby -I. -e 'Dir["tools/test_*.rb"].each { |file| require file }'
+          node --test tools/test_*.cjs
+          npm --prefix miner run typecheck
+          npm --prefix miner test
+      - name: Build the browser game
+        run: ./release ci
+      - name: Publish and verify the live revision
+        env:
+          DEPLOY_KEY: ${{ secrets.BLUNDER_DEPLOY_KEY }}
+        run: node tools/publish.mjs
