@@ -1,0 +1,100 @@
+# Blunder Dungeon
+
+A chess puzzle roguelike in DragonRuby. Clear three floors by solving positions, buying supplies and beating each boss. You can play offline with the 1,440 included Lichess puzzles or turn mistakes from your own games into monsters.
+
+## Play
+
+On macOS, place DragonRuby at `dragonruby-gtk-macos/dragonruby-macos/dragonruby` and run `./run` from the project root. On other systems, point your DragonRuby executable at the `mygame` directory. The engine is separate from this repository.
+
+Press **Enter** to descend or continue your saved run. Open the field guide with **Tab** or the **?** button to pause, inspect relics or reduce effects. **M** toggles sound.
+
+Click the **four corners** button beside **Exit** or press **F11** to switch between fullscreen and windowed play. The dungeon artwork fills the display while the board stays square. **Exit** closes the game from the title or run summary. During a run it pauses for confirmation. Press **Esc** to cancel or **Enter** to save and exit.
+
+### Save and continue
+
+The game saves one active run locally when you exit, including when you close the window or press **Cmd+Q** on macOS. It also checkpoints when you change screens and every five seconds of play. On reopening, choose **Continue** or press **Enter**. The puzzle clock stays paused while the game is closed and on the title screen.
+
+Your route, purchases, relics, hints, board position, markings and analysis line carry over. If you left during **Play on**, continue the practice game and press **Esc** to return to the paused puzzle. Stockfish recalculates the evaluation when available.
+
+Choose **New run** or press **N** on the title screen and confirm to start fresh. Confirming **End run** in the field guide discards your run. Victory and defeat clear it when you reach the summary. The two files in `mygame/data/continue-*.json` alternate so the previous checkpoint can be recovered after an interrupted write.
+
+### Choose your board
+
+Press **Tab**, then **B** to compare Walnut, Moss, Frost and Plum. Hover over a board or use the arrow keys to preview all twelve pieces. Click the board, press its number or press **Enter** to keep it. **Esc** cancels the preview. Press **Tab** to resume.
+
+During a puzzle, **B** or the checkerboard button cycles colors immediately. Your choice is saved in `mygame/data/board.txt`. Walnut is the default. A dot marks a legal move, arcs mark a capture and the frame lights up the rank and file under your pointer.
+
+### Plan a route
+
+On the map, hover over a room to see a path to it. Right-click a reachable room to pin or unpin it. You can also left-click a room more than one step ahead. The teal line connects your stops. When two pins conflict, the new pin takes priority.
+
+Press **Enter** to walk one step on the pinned route. Click any lit room or press **1–3** to choose a different route. The map recalculates which stops are still reachable. **C** clears the plan.
+
+### Work out the chess
+
+| Action | Control |
+| --- | --- |
+| Move a piece | Drag and drop, or click a piece and its destination |
+| Draw an arrow | Right-drag between squares. Knight routes bend automatically |
+| Mark a square | Right-click it |
+| Choose a color | Hold Shift for green, Ctrl for red, or Alt/Option for blue |
+| Draw without a secondary mouse button | Press **P**, pick a color and use the left button. Press **P** again to play |
+| Erase | Repeat a mark to toggle it, **Z** to undo the last, **C** to clear all. A normal board click also clears marks |
+| Try a line | Press **V** to play both sides from the current position. Press **V** again to return to the puzzle with your original annotations |
+| Review a line | Use **Left** and **Right** to step, **Home** to rewind. In practice you can play a new move after stepping back |
+| Promote | Click the piece or press **1–4** for queen, rook, bishop or knight |
+| Get a hint | Press **H** to reveal the piece. A second scroll shows its destination |
+| Retry after defeat | Press **R** to play from the missed position with unlimited attempts |
+
+**Try a line** lets you explore legal moves while the puzzle clock keeps running. Neither practice nor drawing spends hearts or hints.
+
+### Play on with Stockfish
+
+On macOS, `./run` starts Stockfish locally when available. Look for the black and white bar next to the board. **E** or a click on the score strip hides or restores the bar and grades. A positive score favors White, a negative score favors Black, and **+M3** means White can force mate in three. The bar rotates with the board and the numbers always use White's perspective.
+
+Press **S** or click **Play on** to practice against Stockfish from the position you see. This works during a puzzle, in a variation, in a solved line and after defeat. At checkmate or a draw, step back to a playable position first. Stockfish moves first if it's the other side's turn.
+
+| Key | In Play on |
+| --- | --- |
+| **U** | Take back your last move and any reply |
+| **X** | Switch sides and rotate the board |
+| **R** | Restart from the position you entered with |
+| **Esc** | Return to the same puzzle or review, with the clock and rewards preserved |
+
+The bar follows the current board. The grade follows your move, even if the puzzle rolls it back. For example, `Nc6 > -0.37` shows what the position after Nc6 was worth. **Play on** also shows the scores before and after your move and the engine's preferred alternative. Puzzle rewards still follow the saved solution and its accepted alternatives.
+
+A badge appears beside the piece you moved. Look for **!!** Brilliant, **★** Best, **!** Excellent, **✓** Good, **?!** Inaccuracy, **?** Mistake or **??** Blunder. If an automatic reply captures that piece, the game briefly holds the position so you can read the badge. This extra time is free on the puzzle clock. Press **E** to hide all evaluation feedback.
+
+Grades are local estimates. The game converts Stockfish scores to the same winning-chance scale as the puzzle miner. Drops of 2, 5, 10 and 20 percentage points start **Good**, **Inaccuracy**, **Mistake** and **Blunder** respectively. Smaller drops earn **Excellent**. The engine's top move usually earns **Best**, as does checkmate. **Brilliant** requires a sound top move offering at least two points of material after a possible recapture, with another legal choice and a roughly level or better position afterward.
+
+The launcher uses Ruby and searches for `stockfish` on your PATH and in the usual Homebrew directories, then tries the miner's installed single-threaded Stockfish with Node. Set `STOCKFISH_PATH` to an executable or use `STOCKFISH_PATH=off ./run` to skip analysis. Search stops at depth 14 or 300 ms per position. The launcher uses a private temporary folder in `mygame/tmp` and removes it on exit. Launching DragonRuby directly or without an available engine keeps the original puzzle modes.
+
+### Stay alive
+
+A wrong legal move costs a heart unless a potion or relic protects you. Shrines let you retry safely and recover health. Every three consecutive first-try solves earn a hint scroll. Each boss phase counts separately. At the Pawnbroker, click a card or press its number to buy items or sell an extra scroll for 15 gold.
+
+Completed runs save the best streak and victory count locally in `mygame/data/record.txt`.
+
+## Personal puzzles
+
+Follow the [miner guide](miner/README.md) and put its generated `puzzles.json` at `mygame/data/puzzles.json`. Restart the game to use your positions. The included Lichess set supplies Echo rooms and fills gaps in short personal collections.
+
+## Development
+
+Run all Ruby checks from the project root with Ruby and Minitest installed.
+
+```sh
+ruby -I. -e 'Dir["tools/test_*.rb"].each { |file| require file }'
+```
+
+The tests cover legal moves, puzzle solutions, route planning, room rewards, save recovery, move grades, simulated input and a live engine check when Stockfish is available. The [snapshot helper](mygame/app/dev/snapshot.rb) can stage screens for visual checks in a separate game copy. Seeded runs leave the player's save files alone.
+
+The bundled puzzles come from the Lichess puzzle database (CC0). See [the importer](tools/import_lichess.rb) for selection criteria.
+
+### Artwork
+
+The chess pieces are pixel art adaptations of Cburnett’s [Wikimedia Commons diagrams](mygame/sprites/pieces/CREDITS.txt), licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Each drawing fits a 64 × 64 playing square with stepped edges and light shading. The game includes the rendered PNGs and works offline.
+
+To rebuild the sprites, install `rsvg-convert` (`brew install librsvg` on macOS) and run [`ruby tools/bake_sprites.rb`](tools/bake_sprites.rb). The [piece renderer](tools/chess_art.rb) reads the [local SVGs](tools/pieces). Pass an optional PNG filename to preview all twelve pieces on the four [board themes](mygame/app/ui/board_view.rb). The same command rebuilds the [board artwork](tools/board_art.rb), monsters, items and effects.
+
+The entrance and hall were made with the built-in image generator using the [entrance prompt](tools/entrance-prompt.txt) and [hall prompt](tools/hall-prompt.txt).

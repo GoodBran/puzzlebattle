@@ -24,8 +24,24 @@ class PuzzleSession
     @puzzle['color'] == 'black' ? 'b' : 'w'
   end
 
+  # Rebuild the chosen solution branch without triggering room effects.
+  def restore(moves, hints, mistakes)
+    moves.each do |move|
+      if @status == :opponent
+        raise 'Unexpected reply' unless move.uci == expected && play_reply!
+      else
+        raise 'Unexpected move' unless [:correct, :solved].include?(try(move))
+      end
+    end
+    @hints, @mistakes = hints, mistakes
+  end
+
   def expected
     @solution[@step]
+  end
+
+  def remaining
+    @solution[@step..-1]
   end
 
   def solved?
@@ -104,6 +120,11 @@ class PuzzleSession
     end
   end
 
+  def move_for(from, to, promo = nil)
+    promo ||= promotion_for(from, to)
+    @position.legal_moves_from(from).find { |m| m.to == to && (!m.promo || m.promo == promo) }
+  end
+
   private
 
   def accepts?(move)
@@ -118,10 +139,11 @@ class PuzzleSession
   def switch_line(uci)
     return unless @step == 0 && uci != expected
     line = @alternatives[uci]
-    @solution = line if line && line[0] == uci
+    @solution = line && line[0] == uci ? line : [uci]
   end
 
   def advance(move)
+    @hints = 0
     @position = @position.play(move)
     @last_move = [move.from, move.to]
     @step += 1

@@ -6,6 +6,7 @@ $LOAD_PATH.unshift(File.expand_path('../mygame', __dir__))
 require 'app/dungeon/rng'
 require 'app/dungeon/relics'
 require 'app/dungeon/run'
+require 'app/run_save'
 
 class RunTest < Minitest::Test
   # 30 made-up puzzles: three monsters, two openings, a few multi-move lines.
@@ -58,6 +59,29 @@ class RunTest < Minitest::Test
     assert_equal a.floors.map { |f| f[:edges] }, b.floors.map { |f| f[:edges] }
     assert_equal walk_to_boss(a).map { |r| (r[:puzzles] || []).map { |p| p['id'] } },
                  walk_to_boss(b).map { |r| (r[:puzzles] || []).map { |p| p['id'] } }
+  end
+
+  def test_resume_preserves_the_generated_dungeon_and_future_draws
+    input = data
+    input['bosses'].last['name'] = "Black's \"Wyrm\" \\ ♟\n\t"
+    run = Run.new(input, 9123)
+    run.finish_room(walk_to_boss(run).last, true, 12.75)
+    run.next_floor!
+    run.route.toggle('c5l1')
+    room = run.enter(run.route.steps.first)
+    run.miss(room[:puzzles].first)
+    run.take_relic('phoenix')
+    4.times { |i| run.wrong_move!(i) }
+    assert_equal :phoenix, run.wrong_move!(4)
+    run.use_hint!
+    saved = JSON.parse(RunSave.json(run.save_data))
+    copy = Run.resume(input, saved)
+    assert_equal run.save_data, copy.save_data
+    assert_equal run.route.steps, copy.route.steps
+    assert_equal walk_to_boss(run), walk_to_boss(copy)
+    assert_equal run.relic_offer(3), copy.relic_offer(3)
+    assert_equal :hurt, copy.wrong_move!(5)
+    assert_equal :dead, copy.wrong_move!(6)
   end
 
   def test_bosses_weakest_first_with_a_guardian_and_their_own_puzzles
@@ -148,5 +172,93 @@ class RunTest < Minitest::Test
     assert_equal 'lichess', Run.new(data.merge('echoes' => d['echoes']), 1).build_room(:echo)[:puzzles].first['source']
     # Without the set, an echo is one of your own puzzles.
     refute Run.new(data, 13).build_room(:echo)[:puzzles].first['source']
+  end
+
+  def assert_connected(run, path)
+    current = run.node
+    path.each do |step|
+      assert_includes run.floor[:edges], [current, step]
+      current = step
+    end
+  end
+
+  def test_previews_do_not_roll_puzzles_and_pins_survive_detours
+    15.times do |seed|
+      run = Run.new(data, seed + 1)
+      control = Run.new(data, seed + 1)
+      route = run.route
+      route.toggle('c5l1')
+      assert_equal 5, route.steps.length
+      route.toggle(route.steps[2])
+      assert_equal 2, route.pins.length
+      until run.available.empty?
+        before = route.steps
+        run.floor[:nodes].each_key do |id|
+          preview = route.preview(id)
+          if route.reachable?(id)
+            assert_includes preview, id
+            assert_connected(run, preview)
+          else
+            assert_empty preview
+          end
+        end
+        assert_equal before, route.steps
+        choice = run.available.last
+        assert_equal control.enter(choice), run.enter(choice)
+        assert_connected(run, route.steps)
+        assert_empty route.pins - route.steps
+      end
+      assert_empty route.steps
+    end
+  end
+
+  def test_pinning_and_unpinning_a_new_branch
+    run = Run.new(data, 8)
+    a, b = run.available
+    refute run.route.toggle('unknown')
+    refute run.route.toggle(run.node)
+    assert run.route.toggle(a)
+    assert_equal [a], run.route.steps
+    assert run.route.toggle(b)
+    assert_equal [b], run.route.pins
+    assert run.route.toggle(b)
+    assert_empty run.route.steps
+    run.route.toggle('c5l1')
+    run.finish_room(run.build_room(:boss), true, 5)
+    run.next_floor!
+    assert_empty run.route.steps
+    assert_empty run.route.pins
+  end
+
+  def test_three_clean_phases_earn_one_scroll_and_wrong_move_resets_streak
+    run = Run.new(data, 8)
+    boss = run.build_room(:boss)
+    run.finish_room(boss, true, 12)
+    assert_equal 3, run.items['hint']
+    assert_equal 3, run.stats[:streak]
+    run.next_floor!
+    run.wrong_move!(0)
+    refute run.record_solve(data['puzzles'].first, :ghost, false, 10)
+    assert_equal 0, run.stats[:streak]
+    assert_equal 3, run.stats[:first_try]
+    assert_equal 4, run.stats[:puzzles]
+    assert_equal 3, run.items['hint']
+  end
+
+  def test_shop_trades_surplus_hints_and_refreshes_owned_relics
+    run = Run.new(data, 9)
+    old = run.floor[:stock]
+    id = old[3][:relic]
+    run.take_relic(id)
+    assert_equal :sold, run.buy(old, 3)
+    stock = run.build_room(:shop)[:stock]
+    refute_includes stock.map { |item| item[:relic] }, id
+    index = stock.index { |item| item[:id] == 'trade' }
+    2.times { assert_equal :ok, run.buy(stock, index) }
+    assert_equal :empty, run.buy(stock, index)
+    assert_equal 30, run.gold
+    assert_equal 0, run.items['hint']
+    assert_equal :ok, run.buy(stock, 0)
+    assert_equal 5, run.gold
   end
 end

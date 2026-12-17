@@ -3,6 +3,8 @@
 # hearts, gold, items, relics and which puzzles were used. Plain Ruby, so
 # tools/test_run.rb checks it headless. Puzzles are the miner's Hashes.
 
+require 'app/dungeon/route.rb'
+
 MONSTER_NAMES = {
   'backRankSpecter' => 'Back-Rank Specter', 'matingWraith' => 'Mating Wraith', 'forkSpider' => 'Fork Spider',
   'pinSerpent' => 'Pin Serpent', 'discoveryMimic' => 'Discovery Mimic', 'loosePieceGoblin' => 'Loose-Piece Goblin',
@@ -15,10 +17,11 @@ class Run
   LAST_COL = 5 # column 0 is the entrance, 1-4 are rooms, 5 is the boss
   GOLD = { ghost: 20, echo: 15, elite: 45, boss: 70, shrine: 0 }
   FIRST_TRY_BONUS = 5
+  STREAK_REWARD = 3
   ROOM_TYPES = {
     start: { glyph: '^', name: 'Entrance', color: :good, desc: '' },
-    ghost: { glyph: '!', name: 'Ghost', color: :danger, desc: 'One of your blunders, waiting for you.' },
-    echo: { glyph: '~', name: 'Echo', color: :paper, desc: 'Another ghost that uses the same trick.' },
+    ghost: { glyph: '!', name: 'Ghost', color: :danger, desc: 'Solve the position to banish this monster.' },
+    echo: { glyph: '~', name: 'Echo', color: :paper, desc: 'Spot the same trick in a different game.' },
     elite: { glyph: '*', name: 'Elite', color: :inner, desc: 'The hardest ghost on this floor. Pays a relic.' },
     shop: { glyph: '$', name: 'Shop', color: :gold, desc: 'The Pawnbroker sells hints, potions and charms.' },
     shrine: { glyph: '+', name: 'Shrine', color: :good, desc: 'Solve one calmly to heal. Mistakes cost nothing here.' },
@@ -35,13 +38,18 @@ class Run
     { id: 'heart', name: 'Heart', desc: 'Heal 1 heart.', price: 50, icon: 'heart' }
   ]
 
-  attr_reader :hp, :max_hp, :gold, :items, :relics, :floors, :floor_index, :node, :path, :state, :stats, :missed
+  attr_reader :hp, :max_hp, :gold, :items, :relics, :floors, :floor_index, :node, :path, :state, :stats, :missed, :route
 
-  def initialize(data, seed)
+  def initialize(data, seed, saved = nil)
     @rng = Rng.new(seed)
     @puzzles = data['puzzles'] || []
     # Lichess puzzles with the same tricks (puzzles/echo.json), for Echo rooms.
     @echoes = data['echoes'] || []
+    @bundled = data['bundled'] && !@echoes.empty?
+    if saved
+      restore(saved)
+      return
+    end
     @used = {}
     @hp = START_HP
     @max_hp = START_HP
@@ -54,6 +62,7 @@ class Run
     @state = :map
     @stats = { rooms: 0, puzzles: 0, first_try: 0, streak: 0, best_streak: 0, best: nil, floors: 0 }
     themes = monster_order
+    themes = @rng.shuffle(themes) if @bundled
     bosses = plan_bosses(data['bosses'] || [], themes)
     @floors = []
     FLOORS.times do |i|
@@ -62,6 +71,19 @@ class Run
     end
     @floor_index = 0
     enter_floor
+  end
+
+  # Keep the generated floors and selected puzzles even if the player
+  # refreshes their puzzle library before continuing.
+  def save_data
+    { rng: @rng.state, floors: @floors, floor: @floor_index, path: @path, pins: @route.pins,
+      hp: @hp, max_hp: @max_hp, gold: @gold, items: @items, relics: @relics,
+      phoenix_used: @phoenix_used, stats: @stats, state: @state, missed: @missed,
+      last_monster: @last_monster, used: @used }
+  end
+
+  def self.resume(data, saved)
+    new(data, saved['rng'], saved)
   end
 
   def floor
@@ -96,7 +118,7 @@ class Run
     return :here if id == @node
     return :done if @path.include?(id)
     return :next if available.include?(id)
-    node_info(id)[:col] <= node_info(@node)[:col] ? :skip : :later
+    @route.reachable?(id) ? :later : :skip
   end
 
   def edge_taken?(a, b)
@@ -109,6 +131,7 @@ class Run
     return nil unless @state == :map && available.include?(id)
     @node = id
     @path << id
+    @route.walk(id)
     @stats[:rooms] += 1
     build_room(node_info(id)[:type], id)
   end
@@ -124,7 +147,12 @@ class Run
     when :boss
       room[:puzzles] = floor[:boss][:puzzles]
       room[:boss] = floor[:boss]
-    when :shop then room[:stock] = floor[:stock]
+    when :shop
+      stock = floor[:stock]
+      if stock.any? { |item| item[:relic] && relic?(item[:relic]) && !item[:sold] }
+        stock = floor[:stock] = build_stock
+      end
+      room[:stock] = stock
     end
     room
   end
@@ -161,26 +189,41 @@ class Run
     true
   end
 
-  # A room's puzzles are all solved. Returns what you earned:
-  # { gold:, heal:, relics: [ids to choose from] }.
-  def finish_room(room, first_try, seconds)
-    type = room[:type]
-    puzzles = room[:puzzles] || []
-    @stats[:puzzles] += puzzles.length
-    if first_try
-      @stats[:first_try] += puzzles.length
-      @stats[:streak] += puzzles.length
-      @stats[:best_streak] = @stats[:streak] if @stats[:streak] > @stats[:best_streak]
-      best = @stats[:best]
-      if type != :shrine && (best.nil? || seconds < best[:seconds])
-        @stats[:best] = { seconds: seconds, puzzle: puzzles.last, type: type }
-      end
+  # Count boss phases individually, even if a later phase ends the run.
+  def record_solve(puzzle, type, first_try, seconds)
+    @stats[:puzzles] += 1
+    @last_monster = puzzle['monster']
+    return false unless first_try
+    @stats[:first_try] += 1
+    @stats[:streak] += 1
+    @stats[:best_streak] = [@stats[:streak], @stats[:best_streak]].max
+    best = @stats[:best]
+    if type != :shrine && (best.nil? || seconds < best[:seconds])
+      @stats[:best] = { seconds: seconds, puzzle: puzzle, type: type }
     end
-    @last_monster = puzzles.last['monster'] if puzzles.last
+    return false unless (@stats[:streak] % STREAK_REWARD).zero?
+    @items['hint'] += 1
+    true
+  end
+
+  def payout(type, first_try = false)
     gold = GOLD[type] || 0
     gold += FIRST_TRY_BONUS if first_try && gold > 0
     gold *= 2 if type == :echo && relic?('echo_scroll')
     gold = (gold * 3 / 2.0).to_i if relic?('gold_tooth')
+    gold
+  end
+
+  # Complete a room in one call in simulations, or claim its rewards after
+  # each phase has been recorded during live play.
+  def finish_room(room, first_try, seconds)
+    (room[:puzzles] || []).each { |p| record_solve(p, room[:type], first_try, seconds) }
+    claim_room(room, first_try)
+  end
+
+  def claim_room(room, first_try)
+    type = room[:type]
+    gold = payout(type, first_try)
     @gold += gold
     heal = 0
     heal = relic?('mending') ? 2 : 1 if type == :shrine
@@ -224,18 +267,26 @@ class Run
 
   # ---- the shop ----
 
-  # Buys stock[i]. Returns :ok, :poor, :sold (a relic already bought) or :full (hearts).
+  def shop_status(item)
+    return :sold if item.nil? || item[:sold] || (item[:relic] && relic?(item[:relic]))
+    return :empty if item[:id] == 'trade' && @items['hint'].zero?
+    return :full if item[:id] == 'heart' && @hp >= @max_hp
+    return :poor if item[:price] > @gold
+    :ok
+  end
+
   def buy(stock, i)
     item = stock[i]
-    return :sold if item.nil? || item[:sold]
-    return :poor if item[:price] > @gold
-    return :full if item[:id] == 'heart' && @hp >= @max_hp
+    status = shop_status(item)
+    return status unless status == :ok
     @gold -= item[:price]
     if item[:relic]
       take_relic(item[:relic])
       item[:sold] = true
     elsif item[:id] == 'heart'
       heal!(1)
+    elsif item[:id] == 'trade'
+      @items['hint'] -= 1
     else
       @items[item[:id]] += 1
     end
@@ -244,9 +295,49 @@ class Run
 
   private
 
+  def restore(saved)
+    @hp, @max_hp, @gold = saved['hp'], saved['max_hp'], saved['gold']
+    @items, @relics, @phoenix_used = saved['items'], saved['relics'], saved['phoenix_used']
+    @missed, @last_monster, @used = saved['missed'], saved['last_monster'], saved['used']
+    @state = saved['state'].to_sym
+    @stats = RunSave.fields(saved['stats'])
+    if @stats[:best]
+      best = RunSave.fields(@stats[:best])
+      best[:type] = best[:type].to_sym
+      @stats[:best] = best
+    end
+    @floor_index = saved['floor']
+    @floors = saved['floors'].map do |raw|
+      f = RunSave.fields(raw)
+      f[:boss] = RunSave.fields(f[:boss])
+      f[:stock] = f[:stock].map { |item| RunSave.fields(item) }
+      f[:nodes] = {}
+      raw['nodes'].each do |id, record|
+        node = RunSave.fields(record)
+        node[:type] = node[:type].to_sym
+        raise 'Unknown room' unless ROOM_TYPES[node[:type]]
+        f[:nodes][id] = node
+      end
+      f
+    end
+    raise 'Invalid floor' unless @floors.length == FLOORS && @floor_index.between?(0, FLOORS - 1)
+    raise 'Invalid inventory' unless @hp.between?(0, @max_hp) && @gold >= 0 && @relics.all? { |id| RELICS[id] }
+    enter_floor
+    raise 'Missing entrance' unless saved['path'].first == @node
+    # Walking the route directly avoids drawing puzzles or taking rewards again.
+    saved['path'].drop(1).each do |id|
+      raise 'Invalid path' unless available.include?(id)
+      @path << id
+      @node = id
+      @route.walk(id)
+    end
+    saved['pins'].each { |id| @route.toggle(id) }
+  end
+
   def enter_floor
     @node = 'c0l1'
     @path = ['c0l1']
+    @route = FloorRoute.new(floor, @node)
   end
 
   # Monsters, most puzzles first.
@@ -280,12 +371,12 @@ class Run
     order = (0...plans.length).sort_by { |i| [plans[i][:guardian] ? 1 : 0, i] }
     order.each do |i|
       theme = themes.empty? ? nil : themes[i % themes.length]
-      plans[i][:puzzles] = boss_puzzles(plans[i], theme)
+      plans[i][:puzzles] = boss_puzzles(plans[i], theme, i)
     end
     plans
   end
 
-  def boss_puzzles(plan, theme)
+  def boss_puzzles(plan, theme, level)
     picked = []
     unless plan[:guardian]
       wanted = @puzzles.select do |p|
@@ -297,7 +388,7 @@ class Run
     end
     picked.each { |p| @used[p['id']] = true }
     while picked.length < 3
-      p = pick_puzzle(plan[:monster] || theme)
+      p = pick_puzzle(plan[:monster] || theme, level)
       break unless p
       break if picked.include?(p)
       picked << p
@@ -325,6 +416,7 @@ class Run
       cols << lanes.map { |l| add.call(c, l, :ghost) }
     end
     cols << [add.call(LAST_COL, 1, :boss)]
+    nodes[cols[1].last][:type] = :echo unless @echoes.empty?
     LAST_COL.times do |c|
       from = cols[c]
       to = cols[c + 1]
@@ -366,13 +458,22 @@ class Run
       stock << { id: 'relic', relic: id, name: r[:name], desc: r[:desc], icon: r[:icon],
                  price: r[:rarity] == 'RARE' ? 150 : 110 }
     end
+    stock << { id: 'trade', name: 'Sell a scroll', desc: 'Trade one hint for gold.', price: -15, icon: 'coin' }
     stock
   end
 
   # An unused puzzle, of the monster if one is left; reuses old ones only
   # when every puzzle has been played.
-  def pick_puzzle(monster)
-    fresh = @puzzles.reject { |p| @used[p['id']] }
+  def fresh_puzzles(level)
+    unless @bundled
+      fresh = @puzzles.reject { |p| @used[p['id']] }
+      return fresh unless fresh.empty?
+    end
+    @echoes.select { |p| p['floor'] == level && !@used[p['id']] }
+  end
+
+  def pick_puzzle(monster, level = @floor_index)
+    fresh = fresh_puzzles(level)
     pool = fresh.select { |p| p['monster'] == monster }
     pool = fresh if pool.empty?
     pool = @puzzles if pool.empty?
@@ -395,7 +496,7 @@ class Run
   end
 
   def pick_elite(monster)
-    fresh = @puzzles.reject { |p| @used[p['id']] }
+    fresh = fresh_puzzles(@floor_index)
     long = fresh.select { |p| p['solution'].length > 1 }
     pool = long.select { |p| p['monster'] == monster }
     pool = long if pool.empty?

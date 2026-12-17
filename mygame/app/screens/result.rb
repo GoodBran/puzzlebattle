@@ -1,28 +1,33 @@
 # After a puzzle room: one big word, what you earned, the move you played
 # then next to the right one, and (after an elite or a boss) a relic to pick.
 class ResultScreen
-  def initialize(game, room, gains, info)
+  def initialize(game, room, gains, info, saved = nil)
     @game = game
     @run = game.run
     @room = room
     @gains = gains
     @info = info
     @offer = gains[:relics] || []
-    @picked = nil
+    @picked = saved && saved['picked']
+    @picked = :skipped if @picked == 'skipped'
     @tick = 0
-    Sfx.play('heal', 0.6) if gains[:heal] > 0
+    Sfx.play('heal', 0.6) if gains[:heal] > 0 && !saved
+  end
+
+  def save_data
+    { kind: 'rewards', type: @room[:type], gains: @gains, info: @info, picked: @picked }
   end
 
   def relic_rect(i)
-    [40 + i * 410, 392, 394, 200]
+    [640 - @offer.length * 205 + 8 + i * 410, 392, 394, 200]
   end
 
   def go_rect
-    [@offer.empty? ? 340 : 660, 620, @offer.empty? ? 600 : 580, 68]
+    [@offer.empty? ? 340 : 660, 620 + UI.spread, @offer.empty? ? 600 : 580, 68]
   end
 
   def skip_rect
-    [40, 620, 300, 68]
+    [40, 620 + UI.spread, 300, 68]
   end
 
   def ready?
@@ -44,6 +49,7 @@ class ResultScreen
         Sfx.play('relic', 0.8)
         Fx.flash(:gold, 60, 14)
         Fx.burst(x + w / 2, y + h / 2 - 20, :gold, 50, speed: 9, life: 50, size: 6, glow: true)
+        break
       end
       @picked = :skipped if !@offer.empty? && UI.clicked?(mouse, skip_rect)
     end
@@ -58,7 +64,7 @@ class ResultScreen
   def render(out, mouse)
     p = @info[:puzzle]
     type = @room[:type]
-    out << UI.rect(0, 0, UI::W, UI::H, :bg)
+    UI.backdrop(out, 188)
     @dy = @offer.empty? ? 90 : 0
     Hud.render(out, @run, foe_name(p))
     word = { boss: 'DEFEATED!', shrine: 'HEALED' }[type] || 'BANISHED!'
@@ -109,10 +115,9 @@ class ResultScreen
 
   # What you played back then, and the move that wins.
   def render_moves(out, p)
-    san = PuzzleSession.new(p).solution_san
-    best = san.first.to_s
+    best = @info[:best] ||= PuzzleSession.new(p).solution_san.first.to_s
     if p['source'] == 'lichess'
-      left = ['LICHESS PUZZLE', "rated #{p['rating']}", :dim]
+      left = ['LICHESS RATING', p['rating'].to_s, :light]
     elsif p['played']
       left = ['YOU PLAYED', "#{p['played']['san']}?", :danger]
     end
@@ -130,7 +135,7 @@ class ResultScreen
   def card(out, x, y, w, label, big, color)
     UI.panel(out, x, y, w, 76, :panel, :ink, :edge)
     UI.text(out, x + 20, y + 10, label, 20, :dim)
-    UI.text(out, x + w - 20, y + 16, big, 48, color, anchor_x: 1)
+    UI.fit(out, x + w - 20, y + 18, big, 46, color, w - 60 - UI.width(label, 20), anchor_x: 1)
   end
 
   def render_relics(out, mouse)

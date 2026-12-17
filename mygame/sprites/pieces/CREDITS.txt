@@ -1,0 +1,27 @@
+Chess diagram pieces
+
+Artwork by Cburnett (2006), via Wikimedia Commons.
+https://commons.wikimedia.org/wiki/User:Cburnett
+
+The twelve SVG drawings and their PNG versions are licensed under
+Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0).
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Blunder Dungeon adapts the drawings to a 64 by 64 pixel grid with crisp
+edges, ivory and charcoal colors, and subtle shading. The source SVG paths
+and proportions are unchanged.
+
+Original drawings and revision histories
+
+wp.png  https://commons.wikimedia.org/wiki/File:Chess_plt45.svg
+wr.png  https://commons.wikimedia.org/wiki/File:Chess_rlt45.svg
+wn.png  https://commons.wikimedia.org/wiki/File:Chess_nlt45.svg
+wb.png  https://commons.wikimedia.org/wiki/File:Chess_blt45.svg
+wq.png  https://commons.wikimedia.org/wiki/File:Chess_qlt45.svg
+wk.png  https://commons.wikimedia.org/wiki/File:Chess_klt45.svg
+bp.png  https://commons.wikimedia.org/wiki/File:Chess_pdt45.svg
+br.png  https://commons.wikimedia.org/wiki/File:Chess_rdt45.svg
+bn.png  https://commons.wikimedia.org/wiki/File:Chess_ndt45.svg
+bb.png  https://commons.wikimedia.org/wiki/File:Chess_bdt45.svg
+bq.png  https://commons.wikimedia.org/wiki/File:Chess_qdt45.svg
+bk.png  https://commons.wikimedia.org/wiki/File:Chess_kdt45.svg

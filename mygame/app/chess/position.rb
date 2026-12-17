@@ -73,6 +73,7 @@ class Position
   end
 
   def load_fen(fen)
+    @fen = nil
     parts = fen.strip.split(' ')
     @board = Array.new(64)
     rank = 7
@@ -97,6 +98,7 @@ class Position
   end
 
   def fen
+    return @fen if @fen
     rows = []
     7.downto(0) do |r|
       row = ''
@@ -114,8 +116,8 @@ class Position
       row += empty.to_s if empty > 0
       rows << row
     end
-    [rows.join('/'), @turn, @castling.empty? ? '-' : @castling,
-     @ep ? Position.square_name(@ep) : '-', @halfmove, @fullmove].join(' ')
+    @fen = [rows.join('/'), @turn, @castling.empty? ? '-' : @castling,
+            @ep ? Position.square_name(@ep) : '-', @halfmove, @fullmove].join(' ')
   end
 
   def dup
@@ -125,6 +127,7 @@ class Position
   end
 
   def copy_from(board, turn, castling, ep, halfmove, fullmove)
+    @fen = nil
     @board = board.dup
     @turn = turn
     @castling = castling
@@ -262,6 +265,7 @@ class Position
   end
 
   def apply!(move)
+    @fen = nil
     piece = @board[move.from]
     captured = @board[move.to]
     white = Position.white?(piece)
@@ -301,6 +305,29 @@ class Position
 
   def stalemate?
     !in_check? && legal_moves.empty?
+  end
+
+  # In free play both sides automatically claim available draws.
+  def ending
+    return in_check? ? :mate : :stalemate if legal_moves.empty?
+    return :fifty if @halfmove >= 100
+    minors = []
+    @board.each_with_index do |piece, sq|
+      next unless piece
+      case piece.downcase
+      when 'p', 'r', 'q' then return nil
+      when 'n' then minors << :knight
+      when 'b' then minors << (((sq >> 3) + sq) & 1)
+      end
+    end
+    return :material if minors.length <= 1 || (!minors.include?(:knight) && minors.uniq.length == 1)
+    nil
+  end
+
+  def repetition_key
+    parts = fen.split(' ').first(4)
+    parts[3] = '-' if @ep && !legal_moves.any? { |m| m.flag == :ep }
+    parts.join(' ')
   end
 
   # The legal move a UCI string names, or nil.

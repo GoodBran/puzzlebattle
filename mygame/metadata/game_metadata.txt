@@ -3,6 +3,9 @@ devtitle=Bran Liang
 gameid=blunderdungeon
 gametitle=Blunder Dungeon
 version=0.1
+# Draw beyond the central 16:9 area when the window has a different shape.
+hd=true
+hd_letterbox=false
 # Pixel art scales up with nearest-neighbour sampling, so it stays crisp.
 scale_quality=0
 ignore_directories=data,errors,logs,tmp,builds

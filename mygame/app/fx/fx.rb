@@ -14,6 +14,16 @@ module Fx
   @fade = 0
   @fade_max = 1
   @ember_rate = 0.0
+  @gentle = false
+
+  def self.gentle?
+    @gentle
+  end
+
+  def self.toggle_gentle
+    @gentle = !@gentle
+    reset
+  end
 
   def self.out
     @buf
@@ -34,17 +44,20 @@ module Fx
   # ---- effects to start ----
 
   def self.shake(mag, ticks)
+    return if @gentle
     @shake_mag = [@shake_mag, mag].max if @shake_left > 0
     @shake_mag = mag if @shake_left <= 0
     @shake_left = [@shake_left, ticks].max
   end
 
   def self.flash(color, alpha, ticks)
+    return if @gentle
     @flash = { color: color, alpha: alpha, left: ticks, max: ticks }
   end
 
   # The red edges of a hit.
   def self.hurt(ticks = 40)
+    return if @gentle
     @hurt = ticks
   end
 
@@ -55,12 +68,13 @@ module Fx
 
   # Rising embers along the bottom of the screen, `rate` per tick.
   def self.embers(rate)
-    @ember_rate = rate
+    @ember_rate = @gentle ? 0 : rate
   end
 
   # A burst of square particles from (x, y).
   # opts: speed, life, size, gravity, drag, glow, spread (radians), angle, up
   def self.burst(x, y, color, count, opts = {})
+    return if @gentle
     speed = opts[:speed] || 4.0
     life = opts[:life] || 40
     count.times do
@@ -74,6 +88,7 @@ module Fx
 
   # Soft motes drifting upward, for wisps, healing and hints.
   def self.rise(x, y, color, count, w = 40, opts = {})
+    return if @gentle
     count.times do
       add_particle(x + (rand - 0.5) * w, y + (rand - 0.5) * 10, (rand - 0.5) * 0.6, -(0.8 + rand * 1.6),
                    color, 40 + rand(40), opts[:size] || 5, -0.01, 0.99, opts.key?(:glow) ? opts[:glow] : true)
@@ -82,6 +97,7 @@ module Fx
 
   # Coins that leap up from (x, y) and fly into (tx, ty).
   def self.coins(x, y, tx, ty, count)
+    return if @gentle
     count.times do |i|
       p = add_particle(x + (rand - 0.5) * 30, y + (rand - 0.5) * 20, (rand - 0.5) * 6, -3 - rand * 3,
                        :gold, 70, 8, 0.0, 1.0, true)
@@ -105,7 +121,7 @@ module Fx
 
   def self.update
     if @ember_rate > 0 && rand < @ember_rate
-      add_particle(rand * UI::W, UI::H + 4, (rand - 0.5) * 0.4, -(0.6 + rand * 1.0),
+      add_particle(UI.screen[:x] + rand * UI.screen[:w], UI::H - UI.screen[:y] + 4, (rand - 0.5) * 0.4, -(0.6 + rand * 1.0),
                    rand < 0.7 ? :danger : :gold, 160 + rand(120), rand < 0.8 ? 3 : 5, -0.002, 0.998, true)
     end
     @parts.each do |p|
@@ -171,18 +187,17 @@ module Fx
       outputs << { x: t[:x] + dx, y: UI::H - t[:y] - dy, text: t[:str], size_px: t[:size], font: UI::NUM_FONT,
                    anchor_x: 0.5, anchor_y: 1, r: c[:r], g: c[:g], b: c[:b], a: a, primitive_marker: :label }
     end
-    outputs << { x: 0, y: 0, w: UI::W, h: UI::H, path: 'sprites/fx/vignette.png', r: 0, g: 0, b: 0, a: 170, scale_quality_enum: 1 }
+    outputs << UI.screen.merge(path: 'sprites/fx/vignette.png', r: 0, g: 0, b: 0, a: 65, scale_quality_enum: 1)
     if @hurt > 0
-      outputs << { x: 0, y: 0, w: UI::W, h: UI::H, path: 'sprites/fx/vignette.png', r: 255, g: 40, b: 30,
-                   a: [(230 * @hurt / 40.0).to_i, 230].min, scale_quality_enum: 1 }
+      outputs << UI.screen.merge(path: 'sprites/fx/vignette.png', r: 255, g: 40, b: 30,
+                                 a: [(230 * @hurt / 40.0).to_i, 230].min, scale_quality_enum: 1)
     end
     if @flash
       c = UI.rgb(@flash[:color])
-      outputs << { x: 0, y: 0, w: UI::W, h: UI::H, path: :pixel, r: c[:r], g: c[:g], b: c[:b],
-                   a: (@flash[:alpha] * @flash[:left] / @flash[:max].to_f).to_i }
+      outputs << UI.screen.merge(c).merge(path: :pixel, a: (@flash[:alpha] * @flash[:left] / @flash[:max].to_f).to_i)
     end
     if @fade > 0
-      outputs << { x: 0, y: 0, w: UI::W, h: UI::H, path: :pixel, r: 10, g: 3, b: 4, a: (255 * @fade / @fade_max.to_f).to_i }
+      outputs << UI.screen.merge(path: :pixel, r: 10, g: 3, b: 4, a: (255 * @fade / @fade_max.to_f).to_i)
     end
   end
 end

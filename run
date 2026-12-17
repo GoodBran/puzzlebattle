@@ -1,3 +1,7 @@
 #!/bin/sh
 # Launches the game with the DragonRuby engine unzipped in this repo.
-cd "$(dirname "$0")/dragonruby-gtk-macos/dragonruby-macos" && exec ./dragonruby ../../mygame "$@"
+cd "$(dirname "$0")" || exit 1
+if command -v ruby >/dev/null 2>&1; then
+  exec ruby tools/stockfish.rb "$@"
+fi
+cd dragonruby-gtk-macos/dragonruby-macos && exec ./dragonruby ../../mygame "$@"

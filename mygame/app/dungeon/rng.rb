@@ -8,6 +8,10 @@ class Rng
     @s = 0x9e3779b9 if @s == 0
   end
 
+  def state
+    @s
+  end
+
   def next_u32
     x = @s
     x ^= (x << 13) & MASK

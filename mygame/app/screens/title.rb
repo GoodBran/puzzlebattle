@@ -1,74 +1,134 @@
-# The title: a stairway into the dark, what was found in your games, and DESCEND.
+# The pawn at the gate. The firelight and the glint in the crown animate
+# separately from the illustration and the interactive menu.
 class TitleScreen
-  CELL = 36
+  CX = 951
+  START = [716, 467, 470, 80]
+  CONTINUE = [716, 467, 290, 80]
+  NEW_RUN = [1018, 467, 168, 80]
+  KEEP = [716, 467, 226, 80]
+  REPLACE = [954, 467, 232, 80]
+  HELP = [716, 564, 241, 62]
+  SOUND = [968, 564, 218, 62]
 
   def initialize(game)
     @game = game
     @tick = 0
+    @monsters = (game.data['puzzles'] || []).map { |p| p['monster'] }.uniq.length
   end
 
   def tick(args)
     @tick += 1
     out = Fx.out
-    Fx.embers(0.5)
+    Fx.embers(0.32)
     mouse = args.inputs.mouse
-    kb = args.inputs.keyboard
-    out << UI.rect(0, 0, UI::W, UI::H, :bg)
-    render_stairs(out)
-    data = @game.data
-    UI.text(out, 860, 110, 'BLUNDER', 96, :gold, anchor_x: 0.5, font: UI::TITLE_FONT)
-    UI.text(out, 860, 200, 'DUNGEON', 96, :gold, anchor_x: 0.5, font: UI::TITLE_FONT)
-    UI.text(out, 860, 312, 'Your chess mistakes became monsters.', 32, :light, anchor_x: 0.5)
-    monsters = {}
-    (data['puzzles'] || []).each { |p| monsters[p['monster']] = true }
-    bosses = (data['bosses'] || []).length
-    [[@game.puzzle_count, 'blunders'], [monsters.length, 'monsters'], [bosses, 'bosses']].each_with_index do |(n, label), i|
-      x = 660 + i * 140
-      UI.text(out, x + 60, 372, n.to_s, 56, :gold, anchor_x: 0.5, font: UI::NUM_FONT)
-      UI.text(out, x + 60, 428, label, 26, :dim, anchor_x: 0.5)
-    end
-    if @game.puzzle_count.zero?
-      UI.paragraph(out, 640, 500, 'No puzzles yet. Run the miner first.', 28, :danger, 440)
+    keys = args.inputs.keyboard.key_down
+    saved = @game.saved_screen
+    actions = @confirm_new ? [KEEP, REPLACE] : (saved ? [CONTINUE, NEW_RUN] : [START])
+    hot = (actions + [HELP, SOUND]).find { |rect| UI.hover?(mouse, rect) }
+    Sfx.play('tick', 0.35) if hot && hot != @hot
+    @hot = hot
+    entrance(out)
+    emblem(out)
+    word(out, 'BLUNDER', 88, :cream)
+    word(out, 'DUNGEON', 188, :gold)
+    bundled = @game.data['bundled']
+    line = bundled ? 'Solve chess puzzles. Defeat the dungeon.' : 'Your chess mistakes became monsters.'
+    line = "Saved run    /    #{location(saved)}" if saved
+    line = 'Replace your saved run?' if @confirm_new
+    UI.text(out, CX, 324, line, 31, @confirm_new ? :danger : :light, anchor_x: 0.5)
+    unless @game.puzzle_count > 0
+      UI.text(out, CX, 426, 'No puzzles found. Run the miner first.', 30, :danger, anchor_x: 0.5)
       return
     end
-    pulse = (@tick / 30).to_i.even?
-    btn = [640, 500, 440, 80]
-    hot = UI.hover?(mouse, btn)
-    Sfx.play('tick', 0.4) if hot && !@was_hot
-    @was_hot = hot
-    UI.button(out, *btn, nil, pulse || hot ? 'DESCEND  v' : 'DESCEND', true, hot)
-    UI.text(out, 860, 610, Sfx.muted? ? 'Sound off (M)' : 'M to mute', 24, :dim, anchor_x: 0.5)
-    return unless UI.clicked?(mouse, btn) || kb.key_down.enter || kb.key_down.space
-    Sfx.play('descend', 0.8)
-    Fx.shake(5, 20)
-    @game.new_run
+    count = @game.puzzle_count
+    stats = [[count, bundled ? 'puzzles' : 'blunders'], [@monsters, 'monsters'], [Run::FLOORS, 'floors']]
+    if saved
+      run = @game.run
+      stats = [[run.floor_index + 1, 'floor'], ["#{run.hp}/#{run.max_hp}", 'hearts'], [run.gold, 'gold']]
+    end
+    stats.each_with_index do |(n, label), i|
+      x = CX + (i - 1) * 158
+      UI.text(out, x, 374, n.to_s, 48, :gold, anchor_x: 0.5, font: UI::NUM_FONT)
+      UI.text(out, x, 416, label, 25, :dim, anchor_x: 0.5)
+    end
+    if @confirm_new
+      UI.button(out, *KEEP, 'Esc', 'Keep run', true, @hot == KEEP)
+      UI.button(out, *REPLACE, 'N', 'Start fresh', true, @hot == REPLACE)
+    elsif saved
+      UI.button(out, *CONTINUE, nil, '', true, true)
+      UI.frame(out, *CONTINUE, :cream, 3) if @hot == CONTINUE
+      UI.text(out, 741, 483, 'CONTINUE', 41, :text, font: UI::TITLE_FONT)
+      UI.text(out, 934, 491, 'Enter', 26, :accent)
+      UI.button(out, *NEW_RUN, 'N', 'New run', true, @hot == NEW_RUN)
+    else
+      UI.button(out, *START, nil, '', true, true)
+      UI.frame(out, *START, :cream, 3) if @hot == START
+      offset = Fx.gentle? ? 0 : (Math.sin(@tick / 12.0) * 5).round
+      UI.text(out, CX - 171 + offset, 482, '>', 42, :accent)
+      UI.text(out, CX, 482, 'DESCEND', 42, :text, anchor_x: 0.5, font: UI::TITLE_FONT)
+      UI.text(out, CX + 133, 491, 'Enter', 27, :accent)
+    end
+    UI.button(out, *HELP, 'Tab', 'How to play', true, @hot == HELP)
+    UI.button(out, *SOUND, 'M', Sfx.muted? ? 'Sound off' : 'Sound on', true, @hot == SOUND)
+    if @game.best_streak > 0 || @game.victories > 0
+      UI.text(out, CX, 652, "Best streak   #{@game.best_streak}      /      Victories   #{@game.victories}", 25, :dim, anchor_x: 0.5)
+    end
+    if UI.clicked?(mouse, HELP)
+      @confirm_new = false
+      @game.toggle_guide
+    elsif UI.clicked?(mouse, SOUND)
+      Sfx.toggle_mute
+    elsif @confirm_new
+      @confirm_new = false if keys.escape || UI.clicked?(mouse, KEEP)
+      if keys.n || UI.clicked?(mouse, REPLACE)
+        Sfx.play('descend', 0.8)
+        @game.new_run
+      end
+    elsif saved && (keys.n || UI.clicked?(mouse, NEW_RUN))
+      Sfx.play('tick', 0.45)
+      @confirm_new = true
+    elsif UI.clicked?(mouse, actions.first) || keys.enter || keys.space
+      Sfx.play('descend', 0.8)
+      saved ? @game.continue_run : @game.new_run
+    end
   end
 
-  # The stone archway and steps, after the title design.
-  def render_stairs(out)
-    x0 = 60
-    y0 = 0
-    rows = 20
-    cols = 15
-    rows.times do |r|
-      cols.times do |c|
-        dx = (c - 7).abs
-        open = (r >= 8 && dx < 4) || (r == 7 && dx < 3) || (r == 6 && dx < 2) || (r == 5 && dx < 1)
-        color = (r + c).even? ? :panel : '#241011'
-        if open
-          color = r >= 12 && (r - 12).even? ? '#3a1512' : :ink
-          color = :danger if r == 10 && (c == 5 || c == 9) && (@tick / 20).to_i.odd?
-          color = :danger if r == 10 && (c == 5 || c == 9) && (@tick / 20).to_i.even? && c == 5
-        elsif (r == 7 && dx == 3) || (r == 6 && dx == 2) || (r == 5 && dx == 1) || (r == 8 && dx == 4)
-          color = :inner
-        end
-        color = :gold if r == 4 && dx.zero?
-        torch = c == 2 || c == 12
-        color = (@tick / 8).to_i.even? ? :gold : '#ffe08a' if torch && r == 9
-        color = :danger if torch && r == 10
-        out << UI.rect(x0 + c * CELL, y0 + r * CELL, CELL, CELL, color)
-        out << UI.rect(x0 + c * CELL, y0 + r * CELL + CELL - 3, CELL, 3, :ink, 90) unless open
-      end
+  def location(screen)
+    case screen
+    when MapScreen then 'Dungeon map'
+    when ShopScreen then 'The Pawnbroker'
+    when ResultScreen then 'Relic choice'
+    when PlayOnScreen then 'Stockfish practice'
+    else screen.boss? ? 'Boss battle' : 'Puzzle room'
+    end
+  end
+
+  def entrance(out)
+    UI.sprite(out, *UI.scene_rect, 'sprites/scenes/entrance.png')
+    return if Fx.gentle?
+    left, top = UI.scene_rect
+    scale = UI.scene_scale
+    [174, 531].each do |x|
+      fire = (Math.sin(@tick / 3.0 + x) + Math.sin(@tick / 7.0)) * 18
+      UI.glow(out, left + x * scale, top + 370 * scale, (174 + fire.round) * scale, :ember, 88 + fire.to_i)
+    end
+    shine = ((Math.sin(@tick / 24.0) + 1) * 64).to_i
+    [302, 394].each { |x| UI.glow(out, left + x * scale, top + 126 * scale, 100 * scale, :danger, shine) }
+    UI.glow(out, left + 350 * scale, top + 54 * scale, 88 * scale, :gold, shine)
+  end
+
+  def word(out, text, y, color)
+    [[9, :ink], [6, :accent], [3, :inner], [0, color]].each do |off, c|
+      UI.text(out, CX, y + off, text, 125, c, anchor_x: 0.5, font: UI::TITLE_FONT)
+    end
+  end
+
+  def emblem(out)
+    UI.sprite(out, CX - 24, 35, 48, 48, 'sprites/pieces/wk.png')
+    [-1, 1].each do |side|
+      x = CX + side * 55
+      out << UI.rect(x - 5, 54, 10, 10, :gold).merge(angle: 45)
+      out << UI.rect(side < 0 ? CX - 130 : CX + 70, 58, 60, 3, :inner)
     end
   end
 end

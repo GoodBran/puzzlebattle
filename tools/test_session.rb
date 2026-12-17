@@ -72,4 +72,12 @@ class SessionTest < Minitest::Test
     assert_equal :solved, s.try(move(s, 'd4e2'))
     assert_equal 'Nd4', s.solution_san.first
   end
+
+  def test_accepted_move_without_a_saved_continuation_ends_the_puzzle
+    session = PuzzleSession.new(LINE.merge('alsoAccepted' => ['c6d4']))
+    assert_equal :solved, session.try(move(session, 'c6d4'))
+    assert_nil session.play_reply!
+    assert_empty session.remaining
+    assert_equal ['Nd4'], session.solution_san
+  end
 end
