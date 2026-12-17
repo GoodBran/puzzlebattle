@@ -8,10 +8,13 @@ if (!DEPLOY_KEY || !/^[a-f0-9]{40}$/.test(revision)) throw new Error("Missing de
 async function send(path, body) {
   const res = await fetch(base + "/_release" + path, {
     method: body ? "PUT" : "GET", body, redirect: "error",
-    headers: { Authorization: "Bearer " + DEPLOY_KEY },
+    headers: { Authorization: "Bearer " + DEPLOY_KEY, "User-Agent": "BlunderDungeonDeploy/1.0" },
     signal: AbortSignal.timeout(60000),
   });
-  if (!res.ok) throw new Error(`Publish failed with HTTP ${res.status} for ${path || "release"}`);
+  if (!res.ok) {
+    const reason = res.headers.get("cf-mitigated") || res.headers.get("content-type");
+    throw new Error(`Publish failed for ${path || "release"} (HTTP ${res.status}, ${reason}, ${res.headers.get("cf-ray")})`);
+  }
   return res;
 }
 
