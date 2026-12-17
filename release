@@ -55,7 +55,10 @@ Dir.mktmpdir('blunder-web') do |stage|
   end
   File.write("#{dist}/manifest.json", JSON.generate(manifest.sort.to_h))
 
-  %w[index.html game.css credits.html player.js].each { |file| FileUtils.cp("site/#{file}", dist) }
+  %w[index.html game.css credits.html player.js import.js].each { |file| FileUtils.cp("site/#{file}", dist) }
+  system('miner/node_modules/.bin/esbuild', 'miner/src/browser.ts', '--bundle', '--platform=browser',
+         '--format=esm', '--target=es2023', '--minify', "--outfile=#{dist}/miner.js", exception: true)
+  FileUtils.cp('miner/node_modules/chessops/LICENSE.txt', "#{dist}/chessops-license.txt")
   %w[_headers _redirects].each { |file| FileUtils.cp("site/#{file}", dist) } unless ci
   FileUtils.mkdir_p("#{dist}/stockfish")
   %w[bin/stockfish-19-lite-single.js bin/stockfish-19-lite-single.wasm Copying.txt].each do |file|

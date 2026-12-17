@@ -16,7 +16,7 @@
     <canvas id="canvas" tabindex="0" aria-label="Blunder Dungeon" aria-describedby="controls">
       Blunder Dungeon requires a browser with WebAssembly and WebGL.
     </canvas>
-    <p hidden id="controls">Press Enter to start or continue, Tab for the field guide and M for sound.
+    <p hidden id="controls">Press Enter to start or continue, I to make puzzles from Chess.com, Tab for the field guide and M for sound.
       Choose a room with 1, 2 or 3. Tap a piece and its destination to move.</p>
     <section id="loading">
       <div>
@@ -31,7 +31,37 @@
     </section>
     <p id="rotate">Turn your phone sideways for a larger board.</p>
   </main>
+  <dialog id="personal" aria-labelledby="personal-title">
+    <header>
+      <img src="/gamedata/sprites/pieces/wn.png" alt="" width="44" height="44">
+      <h2 id="personal-title">Your puzzles</h2>
+      <button type="button" id="dismiss">Close</button>
+    </header>
+    <p id="intro">Find missed tactics in up to 20 recent games. Play them in Ghost rooms.</p>
+    <form id="import-form">
+      <label for="username">Chess.com username</label>
+      <div class="entry">
+        <input id="username" name="username" type="text" maxlength="50" pattern="[A-Za-z0-9_\-]+"
+          autocomplete="username" autocapitalize="none" spellcheck="false" autocorrect="off"
+          enterkeyhint="go" aria-describedby="feedback" required autofocus>
+        <button type="submit">Generate</button>
+      </div>
+    </form>
+    <div id="feedback" role="alert"></div>
+    <div id="analysis" hidden>
+      <progress id="mining" aria-label="Games analyzed"></progress>
+      <p id="mining-message" role="status"></p>
+      <button type="button" id="use" hidden>Use puzzles</button>
+    </div>
+    <p id="confirm-hint" hidden>You’ll confirm before replacing your saved run.</p>
+    <button type="button" id="bundled" hidden>Switch to built-in puzzles</button>
+    <footer>
+      We use your username to fetch public games from Chess.com. Analysis and saved puzzles stay in this browser.
+      Blunder Dungeon is not affiliated with Chess.com.
+    </footer>
+  </dialog>
   <textarea id="output" hidden aria-label="Game log"></textarea>
+  <script src="/import.js"></script>
   <script src="/player.js"></script>
   <script src="/dragonruby-html5-loader.js"></script>
 </body>

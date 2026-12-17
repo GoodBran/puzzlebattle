@@ -103,5 +103,6 @@ function installPlayer() {
     document.getElementById("loading").remove();
     // The runtime mounts persistent storage when the game starts.
     connectStockfish();
+    window.connectPuzzleImport?.();
   };
 }

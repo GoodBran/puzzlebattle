@@ -93,3 +93,63 @@ article {
   padding: 0 1em;
 }
 article h1 { font-size: clamp(2rem, 9vw, 4rem); }
+
+#personal {
+  width: min(30rem, calc(100vw - 4rem));
+  max-height: calc(100dvh - 5rem);
+  margin: auto;
+  padding: 1.5rem;
+  color: #fff1cd;
+  background: #291520;
+  border: 4px solid #ad5841;
+  outline: 5px solid #0a0304;
+  box-shadow: inset 0 0 0 3px #482234, 0 10px 0 5px #0a0304;
+  font-size: 1.4rem;
+}
+#personal:modal { overscroll-behavior: contain; }
+#personal::backdrop { background: #100513cd; overflow: hidden; overscroll-behavior: contain; }
+#personal header, #personal .entry { display: flex; align-items: center; gap: .65rem; }
+#personal img { image-rendering: pixelated; }
+#personal h2 { font: 600 clamp(1.45rem, 5.7vw, 2rem)/1 Pixelify, monospace; color: #ffc94a; margin: 0; }
+#personal p { margin: .8rem 0; overflow-wrap: anywhere; }
+#personal button, #personal input {
+  box-sizing: border-box;
+  padding: .4rem .75rem;
+  min-height: 46px;
+  border: 3px solid #100513;
+  border-radius: 0;
+  font: inherit;
+}
+#personal button {
+  cursor: pointer;
+  color: #291520;
+  background: #ffc94a;
+  box-shadow: inset 0 3px #ffea99, inset 0 -4px #d38137;
+}
+#personal button:hover { background: #ffe094; }
+#personal #dismiss, #personal #bundled {
+  margin-left: auto;
+  color: #fff1cd;
+  background: #391c29;
+  border-color: #ad5841;
+  box-shadow: none;
+  font-size: 1.25rem;
+}
+#personal #dismiss:hover, #personal #bundled:hover { background: #74332b; }
+#personal #bundled { margin-top: .75rem; }
+#personal label { display: block; color: #ffc94a; margin-bottom: .3rem; }
+#personal input { flex: 1; min-width: 0; color: #fff1cd; background: #170d18; border-color: #b2765b; }
+#personal input:user-invalid, #personal input[aria-invalid] { border-color: #ff926f; }
+#personal :focus-visible { outline: 3px solid #52e5de; outline-offset: 2px; }
+#personal #feedback { color: #ffb394; }
+#personal #feedback:not(:empty) { margin-top: .7rem; }
+#personal progress { width: 100%; }
+#personal #confirm-hint { font-size: 1.2rem; }
+#personal footer { margin-top: 1rem; padding-top: .75rem; border-top: 2px solid #633447; color: #e3b79e; font-size: 1.1rem; }
+@media (max-height: 540px), (max-width: 500px) {
+  #personal { padding: .9rem; font-size: 1.2rem; max-height: calc(100dvh - 4rem); }
+  #personal p { margin: .5rem 0; }
+  #personal footer { margin-top: .6rem; padding-top: .45rem; font-size: 1rem; }
+  #personal img { width: 32px; height: auto; }
+  #personal header { gap: .35rem; }
+}

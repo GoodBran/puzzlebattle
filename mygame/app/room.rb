@@ -535,6 +535,7 @@ class PuzzleRoom
     desc = if @gains then 'CLEARED'
            elsif shrine? then 'FREE RETRIES'
            elsif puzzle['rating'] then "RATED #{puzzle['rating']}"
+           elsif puzzle['played'] && !boss? then "YOUR GAME    /    MOVE #{@session.position.fullmove}"
            else "MOVE #{@session.position.fullmove}"
            end
     UI.text(out, 1248, y + 4, desc, 25, :dim, anchor_x: 1)

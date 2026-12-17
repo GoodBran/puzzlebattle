@@ -8,7 +8,9 @@ A chess puzzle roguelike in DragonRuby. Clear three floors by solving positions,
 
 The browser version opens straight to the title screen with all 1,440 puzzles. Use a recent browser with WebAssembly, WebGL and site storage enabled. On a phone, turn it sideways and tap a piece and its destination. Stockfish analysis runs on your device.
 
-Choose **Menu → Save & return** before closing the tab. **Continue** resumes the latest checkpoint in the same browser profile. Clearing site data also clears your run. Personal puzzle imports are available in the desktop version.
+Choose **Make puzzles from Chess.com** or press **I** to play mistakes from your own games. You only need a public username. [How personal puzzles work](#personal-puzzles)
+
+Choose **Menu → Save & return** before closing the tab. **Continue** resumes the latest checkpoint in the same browser profile. Clearing site data also clears your run and any imported puzzles.
 
 ### Desktop
 
@@ -85,7 +87,13 @@ Completed runs save the best streak and victory count locally in `mygame/data/re
 
 ## Personal puzzles
 
-Follow the [miner guide](miner/README.md) and put its generated `puzzles.json` at `mygame/data/puzzles.json`. Restart the game to use your positions. The included Lichess set supplies Echo rooms and fills gaps in short personal collections.
+On the [web title screen](https://blunderdungeon.goodbran.com/), press **I**, enter a Chess.com username and choose **Generate**. The game looks for up to 20 recent, finished standard games across the six most recent monthly archives. Stockfish looks for missed tactics on the player's side. You can choose **Use puzzles** as soon as it finds one, or let the scan finish. Some sets of games have no clear misses.
+
+Choose a **Ghost** room first to play your own position. **Your game** shows the original move number. The included Lichess set supplies Echo rooms and fills gaps in short collections. To change accounts or switch back to built-in puzzles, press **I** on the title screen again. A paused run keeps its original puzzles until you confirm **Start fresh**.
+
+The game sends the username through its Cloudflare Worker to the [Chess.com public API](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it). The Worker streams public archives back without writing them to game storage. Stockfish analysis and selected puzzles stay in the browser. This uses no Chess.com credentials. Blunder Dungeon is not affiliated with Chess.com.
+
+The browser uses depth 8 for scanning and 13 for verification. For deeper analysis on desktop, follow the [miner guide](miner/README.md) and put its generated `puzzles.json` at `mygame/data/puzzles.json`. Restart the game to use your positions.
 
 ## Development
 
@@ -103,7 +111,7 @@ The bundled puzzles come from the Lichess puzzle database (CC0). See [the import
 
 The [release script](release) uses DragonRuby's HTML5 publisher (tested with 7.23 on macOS), Ruby, Git and unzip. Set `DRAGONRUBY_DIR` if the directory containing `dragonruby-publish` is elsewhere.
 
-Run the browser adapter tests with `node --test tools/test_web.cjs`. To build the playable site, run the following from the project root.
+Run the browser and Worker tests with `node --test tools/test_*.cjs`. To build the playable site, run the following from the project root.
 
 ```sh
 pnpm --dir miner install --frozen-lockfile
@@ -112,7 +120,15 @@ pnpm --dir miner install --frozen-lockfile
 
 This replaces `site/dist` with a static site. The build stages tracked game code, fonts, sprites, sounds, metadata and bundled puzzles in a temporary directory. Saves, personal imports, raw downloads and local credentials stay out of the export. The browser loads [Stockfish.js 19.0.2 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) in a dedicated worker on the first evaluation. Its GPL v3 license ships in `stockfish/Copying.txt`.
 
-To host the game, serve `site/dist` at the origin root over HTTPS or localhost with the isolation headers in [site/_headers](site/_headers). DragonRuby needs these for shared memory. To deploy a new build to the configured Cloudflare Worker, sign in with the Cloudflare `cf` CLI and run `./release web`. For a fork, update [the Worker and domain](site/cloudflare.config.ts) first.
+To host the game, serve `site/dist` at the origin root over HTTPS or localhost with the isolation headers in [site/_headers](site/_headers). DragonRuby needs these for shared memory. Personal imports also need the [Worker](site/worker.mjs) endpoint at `POST /api/games`. The browser miner bundles [chessops](https://github.com/niklasf/chessops) 0.15.2 with esbuild. Its GPL v3 license ships in `chessops-license.txt`.
+
+### Production deployment
+
+Every push to `main` runs [Deploy Blunder Dungeon](.github/workflows/deploy.yml) on GitHub Actions. It tests the game, Worker and miner, then uses `./release ci` to package the web files in `site/ci`. The [publisher](tools/publish.mjs) uploads changed files by SHA-256 to private Cloudflare R2 storage. It switches the active release after the uploads succeed and checks the revision. [The public version endpoint](https://blunderdungeon.goodbran.com/version.json) shows the deployed commit. To retry a release, run the workflow on `main`.
+
+The deployment key is scoped to this site's upload API. The GitHub Actions secret `BLUNDER_DEPLOY_KEY` and Worker secret `DEPLOY_KEY` must match. The [Worker configuration](site/worker.config.json) binds the private `blunderdungeon-releases` bucket. GitHub needs neither a Cloudflare account token nor the DragonRuby toolkit.
+
+For changes to the Worker itself, its bindings or the underlying DragonRuby runtime, sign in with the Cloudflare `cf` CLI and run `./release web` locally. This refreshes the Worker and fallback assets. The current R2 release remains active. When upgrading DragonRuby, update [the runtime file metadata](site/runtime.json) to match the engine-supplied files in the new local `site/dist/manifest.json` and verify that the CI and local manifests agree before pushing.
 
 ### Artwork
 

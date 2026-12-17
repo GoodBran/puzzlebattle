@@ -9,9 +9,11 @@ class TitleScreen
   REPLACE = [954, 467, 232, 80]
   HELP = [716, 564, 241, 62]
   SOUND = [968, 564, 218, 62]
+  IMPORT = [716, 637, 470, 55]
 
-  def initialize(game)
+  def initialize(game, confirm_new = false)
     @game = game
+    @confirm_new = confirm_new
     @tick = 0
     @monsters = (game.data['puzzles'] || []).map { |p| p['monster'] }.uniq.length
   end
@@ -24,7 +26,10 @@ class TitleScreen
     keys = args.inputs.keyboard.key_down
     saved = @game.saved_screen
     actions = @confirm_new ? [KEEP, REPLACE] : (saved ? [CONTINUE, NEW_RUN] : [START])
-    hot = (actions + [HELP, SOUND]).find { |rect| UI.hover?(mouse, rect) }
+    can_import = @game.data['web'] && !@confirm_new
+    buttons = actions + [HELP, SOUND]
+    buttons << IMPORT if can_import
+    hot = buttons.find { |rect| UI.hover?(mouse, rect) }
     Sfx.play('tick', 0.35) if hot && hot != @hot
     @hot = hot
     entrance(out)
@@ -35,13 +40,15 @@ class TitleScreen
     line = bundled ? 'Solve chess puzzles. Defeat the dungeon.' : 'Your chess mistakes became monsters.'
     line = "Saved run    /    #{location(saved)}" if saved
     line = 'Replace your saved run?' if @confirm_new
+    line = @game.import_error if @game.import_error
     UI.text(out, CX, 324, line, 31, @confirm_new ? :danger : :light, anchor_x: 0.5)
     unless @game.puzzle_count > 0
       UI.text(out, CX, 426, 'No puzzles found. Run the miner first.', 30, :danger, anchor_x: 0.5)
       return
     end
     count = @game.puzzle_count
-    stats = [[count, bundled ? 'puzzles' : 'blunders'], [@monsters, 'monsters'], [Run::FLOORS, 'floors']]
+    unit = bundled ? 'puzzle' : 'blunder'
+    stats = [[count, count == 1 ? unit : unit + 's'], [@monsters, @monsters == 1 ? 'monster' : 'monsters'], [Run::FLOORS, 'floors']]
     if saved
       run = @game.run
       stats = [[run.floor_index + 1, 'floor'], ["#{run.hp}/#{run.max_hp}", 'hearts'], [run.gold, 'gold']]
@@ -70,10 +77,18 @@ class TitleScreen
     end
     UI.button(out, *HELP, 'Tab', 'How to play', true, @hot == HELP)
     UI.button(out, *SOUND, 'M', Sfx.muted? ? 'Sound off' : 'Sound on', true, @hot == SOUND)
-    if @game.best_streak > 0 || @game.victories > 0
-      UI.text(out, CX, 652, "Best streak   #{@game.best_streak}      /      Victories   #{@game.victories}", 25, :dim, anchor_x: 0.5)
+    if can_import
+      label = bundled ? 'Make puzzles from Chess.com' : "Chess.com   /   #{count} #{count == 1 ? 'puzzle' : 'puzzles'}"
+      UI.button(out, *IMPORT, 'I', label, true, @hot == IMPORT)
     end
-    if UI.clicked?(mouse, HELP)
+    if @game.best_streak > 0 || @game.victories > 0
+      UI.text(out, CX, can_import ? 695 : 652, "Best streak   #{@game.best_streak}      /      Victories   #{@game.victories}",
+              can_import ? 20 : 25, :dim, anchor_x: 0.5)
+    end
+    return if @game.importing
+    if can_import && (keys.i || UI.clicked?(mouse, IMPORT))
+      @game.import_games
+    elsif UI.clicked?(mouse, HELP)
       @confirm_new = false
       @game.toggle_guide
     elsif UI.clicked?(mouse, SOUND)

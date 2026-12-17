@@ -14,6 +14,36 @@ const headers = {
   "Cache-Control": "no-cache",
 };
 
+// Only proxy the public archive index and monthly games for a single player.
+// Keep usernames out of request URLs and release storage. Never pass cookies
+// or other browser headers on to Chess.com.
+async function publicGames(request) {
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  if (request.headers.get("Origin") !== new URL(request.url).origin ||
+      request.headers.get("Content-Type") !== "application/json") return new Response(null, { status: 403 });
+  const size = Number(request.headers.get("Content-Length"));
+  if (!size || size > 160) return new Response(null, { status: 413 });
+  const { username, month } = await request.json().catch(() => null) || {};
+  if (typeof username !== "string" || !/^[a-z0-9_-]{1,50}$/.test(username) ||
+      typeof month !== "string" || !/^(archives|20\d\d\/(0[1-9]|1[0-2]))$/.test(month)) {
+    return new Response(null, { status: 400 });
+  }
+  const url = "https://api.chess.com/pub/player/" + username + "/games/" + month;
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "BlunderDungeon/1.0 (+https://github.com/GoodBran/puzzlebattle/issues)" },
+      redirect: "manual", signal: AbortSignal.timeout(20000),
+    });
+    if (res.status === 404 || res.status === 429) return new Response(null, { status: res.status });
+    if (res.ok && res.headers.get("Content-Type")?.includes("json")) {
+      return new Response(res.body, { headers: { ...headers, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    }
+    return new Response(null, { status: 502, headers: { "X-Archive-Status": String(res.status) } });
+  } catch (error) {
+    return new Response(null, { status: 502, headers: { "X-Archive-Status": error.name } });
+  }
+}
+
 async function publish(request, env, path) {
   const bytes = new TextEncoder();
   const supplied = bytes.encode(request.headers.get("Authorization") || "");
@@ -52,6 +82,7 @@ export default {
     if (hostname !== "blunderdungeon.goodbran.com" || pathname.startsWith("/_release")) {
       return new Response("Not found", { status: 404 });
     }
+    if (pathname === "/api/games") return publicGames(request);
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405 });
     if (pathname === "/play" || pathname === "/play/") return Response.redirect(new URL("/", request.url));
     const path = ({ "/": "/index.html", "/credits": "/credits.html" })[pathname] || pathname;

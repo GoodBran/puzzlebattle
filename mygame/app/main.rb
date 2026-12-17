@@ -35,6 +35,7 @@ require 'app/dev/snapshot.rb'
 # Prefer mined games, then the full Lichess set, then the three samples.
 def load_puzzles
   data, label = load_own_puzzles
+  data['web'] = true if $gtk.platform?(:web)
   raw = $gtk.read_file('puzzles/echo.json')
   echo = raw && $gtk.parse_json(raw)
   data['echoes'] = (echo && echo['puzzles']) || []

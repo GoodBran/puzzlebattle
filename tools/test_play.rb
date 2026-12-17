@@ -26,7 +26,7 @@ class PlayTest < Minitest::Test
     end
   end
   KEYS = %i[tab question_mark escape home enter space one two three four five six
-            right left backspace h p b z c v r n t m f e s u x f11 shift control alt].freeze
+            right left backspace h p b z c v r n t m f e s u x i f11 shift control alt].freeze
   Keys = Struct.new(*KEYS)
   Keyboard = Struct.new(:key_down) do
     def key_down_or_held?(key)
@@ -682,6 +682,61 @@ class PlayTest < Minitest::Test
     @game = Game.new({ 'puzzles' => SAMPLES }, 'sample', Stockfish.new(PuzzleEngine.new),
                      WindowControls.new(@window), @files)
     @run = @game.run
+  end
+
+  def boot_web
+    @files ||= MemoryFiles.new
+    data = JSON.parse(@files.read_file('data/puzzles.json') || '{}')
+    data = { 'bundled' => true, 'puzzles' => ECHO } unless data['puzzles']
+    @game = Game.new(data.merge('web' => true, 'echoes' => ECHO), 'web', Stockfish.new(PuzzleEngine.new),
+                     WindowControls.new(@window), @files)
+  end
+
+  def answer_import(answer)
+    key(:i)
+    assert @game.importing
+    @files.write_file('tmp/fish-web/library', answer + "\n")
+    frame
+    refute @game.importing
+  end
+
+  def test_import_reserves_the_only_personal_puzzle_and_keeps_paused_runs_separate
+    boot_web
+    answer_import('cancel')
+    assert @game.data['bundled']
+    answer_import(JSON.generate(username: 'knight', puzzles: [LINE]))
+    assert_instance_of MapScreen, @game.screen
+    frame
+    boot_web
+    assert_equal 'knight', @game.data['username']
+    assert_instance_of MapScreen, @game.saved_screen
+    answer_import(JSON.generate(username: 'bishop', puzzles: SAMPLES))
+    key(:escape)
+    assert_instance_of MapScreen, @game.saved_screen
+    boot_web
+    assert_equal 'bishop', @game.data['username']
+    key(:enter)
+    assert_equal 'test-line', @game.run.build_room(:ghost)[:puzzles].first['id']
+    assert @game.run.build_room(:ghost)[:puzzles].first['rating']
+    boot_web
+    answer_import('bundled')
+    assert @game.data['bundled']
+    boot_web
+    assert @game.data['bundled']
+    assert_instance_of MapScreen, @game.saved_screen
+  end
+
+  def test_web_import_does_not_replace_a_saved_run_without_confirmation
+    boot_web
+    key(:enter)
+    frame
+    boot_web
+    answer_import(JSON.generate(username: 'knight', puzzles: [LINE]))
+    assert_instance_of TitleScreen, @game.screen
+    assert @game.run.build_room(:ghost)[:puzzles].first['rating']
+    key(:n)
+    assert_instance_of MapScreen, @game.screen
+    assert_equal 'test-line', @game.run.build_room(:ghost)[:puzzles].first['id']
   end
 
   def live_puzzle

@@ -46,7 +46,14 @@ class Run
     # Lichess puzzles with the same tricks (puzzles/echo.json), for Echo rooms.
     @echoes = data['echoes'] || []
     @bundled = data['bundled'] && !@echoes.empty?
+    @web = data['web']
     if saved
+      # A different player can import games while this checkpoint is paused.
+      # Web saves from before importing was supported always used the built-in set.
+      if @web
+        @puzzles = saved['web_puzzles'] || @echoes
+        @bundled = !saved['web_puzzles']
+      end
       restore(saved)
       return
     end
@@ -63,7 +70,11 @@ class Run
     @stats = { rooms: 0, puzzles: 0, first_try: 0, streak: 0, best_streak: 0, best: nil, floors: 0 }
     themes = monster_order
     themes = @rng.shuffle(themes) if @bundled
+    # Save personal positions for the first Ghost rooms, even for tiny imports.
+    reserved = @web && !@bundled && !@echoes.empty? ? @puzzles.first(6) : []
+    reserved.each { |p| @used[p['id']] = true }
     bosses = plan_bosses(data['bosses'] || [], themes)
+    reserved.each { |p| @used.delete(p['id']) }
     @floors = []
     FLOORS.times do |i|
       theme = themes.empty? ? nil : themes[i % themes.length]
@@ -76,10 +87,14 @@ class Run
   # Keep the generated floors and selected puzzles even if the player
   # refreshes their puzzle library before continuing.
   def save_data
-    { rng: @rng.state, floors: @floors, floor: @floor_index, path: @path, pins: @route.pins,
+    saved = {
+      rng: @rng.state, floors: @floors, floor: @floor_index, path: @path, pins: @route.pins,
       hp: @hp, max_hp: @max_hp, gold: @gold, items: @items, relics: @relics,
       phoenix_used: @phoenix_used, stats: @stats, state: @state, missed: @missed,
-      last_monster: @last_monster, used: @used }
+      last_monster: @last_monster, used: @used
+    }
+    saved[:web_puzzles] = @puzzles if @web && !@bundled
+    saved
   end
 
   def self.resume(data, saved)

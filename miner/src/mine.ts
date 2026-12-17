@@ -6,6 +6,8 @@ import { monsterFor, positionFromFen, tagPuzzle } from './tag.ts';
 import type { EngineLine, GameRecord, Puzzle, PuzzleKind, Score } from './types.ts';
 import { winChance } from './winchance.ts';
 
+type Analysis = Pick<EnginePool, 'analyse'>;
+
 export interface MineSettings {
   /** Depth for the quick pass over every position. */
   scanDepth: number;
@@ -110,7 +112,7 @@ function winAfter(nextFen: string, nextScore: Score | undefined): number {
  * stays the only good one (a mate must be forced to the end). A string names why it failed.
  */
 async function buildLine(
-  pool: EnginePool,
+  pool: Analysis,
   s: MineSettings,
   startFen: string,
   first: string,
@@ -140,7 +142,7 @@ async function buildLine(
   return solution;
 }
 
-export async function mineGame(game: GameRecord, pool: EnginePool, s: MineSettings, stats: MineStats): Promise<Puzzle[]> {
+export async function mineGame(game: GameRecord, pool: Analysis, s: MineSettings, stats: MineStats): Promise<Puzzle[]> {
   const fens = [...game.moves.map((m) => m.fen), game.finalFen];
   const mine = game.moves.filter((m) => (m.ply % 2 === 0) === (game.color === 'white'));
 

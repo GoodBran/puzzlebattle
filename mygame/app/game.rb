@@ -3,6 +3,7 @@
 class Game
   CHECKPOINT_TICKS = 5 * 60
   attr_reader :data, :source, :run, :screen, :best_streak, :victories, :engine, :saved_screen
+  attr_reader :importing, :import_error
 
   def initialize(data, source, engine = Stockfish.new($gtk), window = WindowControls.new($gtk), storage = $gtk)
     @window = window
@@ -26,6 +27,11 @@ class Game
 
   def tick(args)
     @engine.tick
+    if @importing
+      @screen.tick(args)
+      receive_library
+      return
+    end
     action = @window.handle?(args, @screen, @live_run) { save_progress }
     if action == :menu
       @saved_screen = @screen if @live_run
@@ -46,6 +52,43 @@ class Game
       UI.panel(Fx.out, 850, Hud.top + 68, 392, 48, :panel, :ink, :danger, false)
       UI.text(Fx.out, 1046, Hud.top + 78, 'Save failed. Retrying automatically.', 26, :danger, anchor_x: 0.5)
     end
+  end
+
+  # The site opens a native username dialog and runs Stockfish in a worker.
+  # Only the selected puzzles cross into the game, never the full archive.
+  def import_games
+    @import_error = nil
+    info = { username: @data['username'], saved: !!@saved_screen }
+    @storage.write_file('tmp/fish-web/library', '')
+    request = RunSave.json(info) + "\n"
+    @storage.write_file('tmp/fish-web/import', request)
+    raise 'Import failed' unless @storage.read_file('tmp/fish-web/import') == request
+    @importing = true
+  rescue StandardError
+    @import_error = 'Could not start import. Check browser storage.'
+  end
+
+  def receive_library
+    raw = @storage.read_file('tmp/fish-web/library')
+    return unless raw && raw.end_with?("\n")
+    @importing = false
+    return if raw == "cancel\n"
+    bundled = raw == "bundled\n"
+    data = bundled ? { 'bundled' => true, 'puzzles' => @data['echoes'] } : @storage.parse_json(raw)
+    raise 'Missing puzzles' unless data && data['puzzles'] && !data['puzzles'].empty?
+    body = bundled ? '{}' : raw
+    @storage.write_file('data/puzzles.json', body)
+    raise 'Save failed' unless @storage.read_file('data/puzzles.json') == body
+    @data = data.merge('web' => true, 'echoes' => @data['echoes'])
+    @source = bundled ? 'Lichess' : "#{data['username']}'s games"
+    if bundled || @saved_screen
+      goto(TitleScreen.new(self, !bundled))
+    else
+      new_run
+    end
+  rescue StandardError
+    @importing = false
+    @import_error = 'Could not save puzzles. Check browser storage.'
   end
 
   def toggle_guide
