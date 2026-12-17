@@ -26,7 +26,14 @@ class Game
 
   def tick(args)
     @engine.tick
-    return if @window.handle?(args, @screen, @live_run) { save_progress }
+    action = @window.handle?(args, @screen, @live_run) { save_progress }
+    if action == :menu
+      @saved_screen = @screen if @live_run
+      @show_engine = @engine.shown?
+      @live_run = false
+      goto(TitleScreen.new(self))
+    end
+    return if action
     keys = args.inputs.keyboard.key_down
     hud = !@guide && !@screen.is_a?(TitleScreen) && !@screen.is_a?(RunEndScreen)
     if keys.tab || keys.question_mark || (hud && UI.clicked?(args.inputs.mouse, Hud.guide_rect))

@@ -171,7 +171,7 @@ class PlayOnScreen
       UI.text(out, 634, 391, title, 50, :light)
       hint = if @game.engine.shown? then 'See your grade and compare with the engine.'
              elsif @game.engine.available? then 'Press E to see evaluations and move grades.'
-             else 'Launch with ./run to connect to Stockfish.'
+             else 'You can still return to your puzzle with Back.'
              end
       UI.fit(out, 636, 466, hint, 28, :dim, 580)
       return

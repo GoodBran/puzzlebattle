@@ -1,0 +1,95 @@
+@font-face {
+  font-family: Jersey;
+  src: url("/gamedata/fonts/Jersey15.ttf");
+  font-display: swap;
+}
+@font-face {
+  font-family: Pixelify;
+  src: url("/gamedata/fonts/PixelifySans.ttf");
+  font-display: swap;
+}
+body {
+  margin: 0;
+  color: #fff1cd;
+  background: #180e19;
+  font: 1.5rem/1.2 Jersey, sans-serif;
+}
+a { color: #ffc94a; text-underline-offset: .15em; }
+a:focus-visible { outline: 3px solid #52e5de; outline-offset: 4px; }
+#toplevel, #borderdiv {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+canvas:focus-visible { outline: 2px solid #ffc94a; outline-offset: -2px; }
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: 48%;
+  background: #160212 url("/gamedata/sprites/scenes/entrance.png") center / cover;
+  text-align: center;
+  overflow: auto;
+  font-size: clamp(1rem, 2.2vw, 2rem);
+}
+#loading img { width: 2.4em; height: auto; image-rendering: pixelated; }
+h1 {
+  margin: .2em 0 .55em;
+  text-transform: uppercase;
+  font: normal min(9.7vw, 16vh)/.82 Pixelify, monospace;
+  text-shadow: 0 .03em #ad5841, 0 .06em #a3221b, 0 .09em #0a0304;
+}
+h1 span { display: block; color: #ffc94a; }
+progress {
+  width: 85%;
+  height: .8em;
+  accent-color: #ffc94a;
+  background: #311b25;
+  border: 3px solid #ad5841;
+  outline: 4px solid #0a0304;
+}
+progress::-webkit-progress-bar { background: #311b25; }
+progress::-webkit-progress-value { background: #ffc94a; }
+progress::-moz-progress-bar { background: #ffc94a; }
+#status { margin: .55em auto 1em; max-width: 19em; }
+#loading a { color: #e1aa90; font-size: .85em; }
+#rotate { display: none; }
+@media (max-aspect-ratio: 6/5) {
+  #loading {
+    padding: 0;
+    background-image: linear-gradient(#180e1955, #180e19ed 80%), url("/gamedata/sprites/scenes/entrance.png");
+    background-position: 24% center;
+    align-items: end;
+    padding-bottom: 9vh;
+    font-size: 1.35rem;
+  }
+  h1 { font-size: 16vw; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  #rotate {
+    display: block;
+    position: fixed;
+    inset: auto 0 2vh;
+    margin: 0;
+    text-align: center;
+    font-size: 1.15rem;
+    text-shadow: 1px 2px #0a0304;
+    pointer-events: none;
+  }
+}
+article {
+  max-width: 28em;
+  margin: 3em auto;
+  padding: 0 1em;
+}
+article h1 { font-size: clamp(2rem, 9vw, 4rem); }

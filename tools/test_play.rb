@@ -701,6 +701,26 @@ class PlayTest < Minitest::Test
     @game.screen
   end
 
+  def test_browser_menu_saves_and_resumes_without_quitting_the_tab
+    def @window.platform?(name)
+      name == :web
+    end
+    live_puzzle
+    drag('c6', 'b4')
+    click([1200, 46])
+    @files.full = true
+    key(:enter)
+    assert_same @room, @game.screen
+    @files.full = false
+    key(:enter)
+    assert_instance_of TitleScreen, @game.screen
+    assert_same @room, @game.saved_screen
+    assert_equal 0, @window.quits
+    key(:enter)
+    assert_same @room, @game.screen
+    assert_equal 1, @room.session.step
+  end
+
   def test_quitting_during_a_reply_restores_the_clock_and_only_plays_it_once
     live_puzzle
     @room.debug_wrong

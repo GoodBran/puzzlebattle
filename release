@@ -1,0 +1,66 @@
+#!/usr/bin/env ruby
+# Stage only the game's tracked runtime files. Never package a developer's
+# local mygame directory, which can also contain private games and saves.
+require 'digest'
+require 'fileutils'
+require 'json'
+require 'tmpdir'
+
+Dir.chdir(__dir__)
+abort 'Usage: ./release build | web' unless [%w[build], %w[web]].include?(ARGV)
+
+engine = ENV.fetch('DRAGONRUBY_DIR', 'dragonruby-gtk-macos/dragonruby-macos')
+abort 'Set DRAGONRUBY_DIR to your DragonRuby installation.' unless File.executable?("#{engine}/dragonruby-publish")
+stockfish = 'miner/node_modules/stockfish'
+unless File.file?("#{stockfish}/package.json") && JSON.parse(File.read("#{stockfish}/package.json"))['version'] == '19.0.2'
+  abort 'Install Stockfish.js 19.0.2 with pnpm --dir miner install --frozen-lockfile.'
+end
+
+Dir.mktmpdir('blunder-web') do |stage|
+  %w[dragonruby-publish .dragonruby dragonruby.png font.ttf open-source-licenses.txt
+     tiny.ttf dragonruby-controller.png console-logo.png].each do |file|
+    FileUtils.cp_r("#{engine}/#{file}", stage)
+  end
+  paths = %w[mygame/app mygame/fonts mygame/metadata/game_metadata.txt mygame/puzzles/echo.json
+             mygame/puzzles/sample.json mygame/sounds mygame/sprites]
+  files = IO.popen(['git', 'ls-files', '-z', '--', *paths], &:read).split("\0")
+  abort 'No game files found.' if files.empty?
+  files.each do |file|
+    abort "Expected a regular game file at #{file}" unless File.lstat(file).file?
+    FileUtils.mkdir_p("#{stage}/#{File.dirname(file)}")
+    FileUtils.cp(file, "#{stage}/#{file}")
+  end
+  FileUtils.cp("#{stage}/mygame/sprites/pieces/wk.png", "#{stage}/mygame/metadata/icon.png")
+  system('./dragonruby-publish', '--platforms=html5', '--package', 'mygame', chdir: stage, exception: true)
+  dist = "#{stage}/dist"
+  system('unzip', '-q', "#{stage}/builds/blunderdungeon-html5.zip", '-d', dist, exception: true)
+
+  # The loader compares size and filetime with IndexedDB. The publisher
+  # otherwise gives every file a new timestamp, even for unchanged assets.
+  manifest = JSON.parse(File.read("#{dist}/manifest.json"))
+  manifest.delete('')
+  manifest.each do |name, entry|
+    abort "Unexpected export path: #{name}" if name.match?(%r{\A(?:data|logs|tmp|errors|builds)/})
+    entry['filetime'] = Digest::SHA256.file("#{dist}/gamedata/#{name}").hexdigest[0, 12].to_i(16)
+  end
+  File.write("#{dist}/manifest.json", JSON.generate(manifest))
+
+  %w[index.html game.css credits.html _headers _redirects].each { |file| FileUtils.cp("site/#{file}", dist) }
+  # Install the hooks in the same script, before the async WASM runtime can start.
+  File.open("#{dist}/dragonruby-html5-loader.js", 'a') do |loader|
+    loader.puts "\n", File.read('site/player.js')
+  end
+  FileUtils.mkdir_p("#{dist}/stockfish")
+  %w[bin/stockfish-19-lite-single.js bin/stockfish-19-lite-single.wasm Copying.txt].each do |file|
+    FileUtils.cp("#{stockfish}/#{file}", "#{dist}/stockfish")
+  end
+
+  FileUtils.rm_rf('site/dist')
+  FileUtils.mv(dist, 'site/dist')
+end
+
+puts 'Built site/dist'
+if ARGV.first == 'web'
+  Dir.chdir('site')
+  exec('cf', 'deploy', './dist')
+end

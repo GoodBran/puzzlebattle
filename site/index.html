@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#180e19">
+  <title>Blunder Dungeon · Chess puzzle roguelike</title>
+  <meta name="description" content="Play Blunder Dungeon in your browser. Solve 1,440 chess puzzles, collect relics and battle your way through three dungeon floors.">
+  <meta property="og:image" content="https://blunderdungeon.goodbran.com/gamedata/sprites/scenes/entrance.png">
+  <link rel="icon" href="/favicon.png">
+  <link rel="preload" as="image" href="/gamedata/sprites/scenes/entrance.png">
+  <link rel="stylesheet" href="/game.css">
+</head>
+<body id="toplevel">
+  <main id="borderdiv">
+    <canvas id="canvas" tabindex="0" aria-label="Blunder Dungeon" aria-describedby="controls">
+      Blunder Dungeon requires a browser with WebAssembly and WebGL.
+    </canvas>
+    <p hidden id="controls">Press Enter to start or continue, Tab for the field guide and M for sound.
+      Choose a room with 1, 2 or 3. Tap a piece and its destination to move.</p>
+    <section id="loading">
+      <div>
+        <img src="/favicon.png" alt="" width="64" height="64">
+        <h1>Blunder <span>Dungeon</span></h1>
+        <progress id="progress" aria-label="Loading game" max="100"></progress>
+        <p id="status" role="status">Opening the dungeon…</p>
+        <p id="retry" hidden><a href="/">Reload the game</a></p>
+        <noscript>Enable JavaScript to play.</noscript>
+        <a href="/credits" target="_blank" rel="noopener">Game credits</a>
+      </div>
+    </section>
+    <p id="rotate">Turn your phone sideways for a larger board.</p>
+  </main>
+  <textarea id="output" hidden aria-label="Game log"></textarea>
+  <script src="/dragonruby-html5-loader.js"></script>
+</body>
+</html>

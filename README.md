@@ -4,6 +4,14 @@ A chess puzzle roguelike in DragonRuby. Clear three floors by solving positions,
 
 ## Play
 
+[**Play Blunder Dungeon online**](https://blunderdungeon.goodbran.com/) · [Game credits](https://blunderdungeon.goodbran.com/credits)
+
+The browser version opens straight to the title screen with all 1,440 puzzles. Use a recent browser with WebAssembly, WebGL and site storage enabled. On a phone, turn it sideways and tap a piece and its destination. Stockfish analysis runs on your device.
+
+Choose **Menu → Save & return** before closing the tab. **Continue** resumes the latest checkpoint in the same browser profile. Clearing site data also clears your run. Personal puzzle imports are available in the desktop version.
+
+### Desktop
+
 On macOS, place DragonRuby at `dragonruby-gtk-macos/dragonruby-macos/dragonruby` and run `./run` from the project root. On other systems, point your DragonRuby executable at the `mygame` directory. The engine is separate from this repository.
 
 Press **Enter** to descend or continue your saved run. Open the field guide with **Tab** or the **?** button to pause, inspect relics or reduce effects. **M** toggles sound.
@@ -90,6 +98,21 @@ ruby -I. -e 'Dir["tools/test_*.rb"].each { |file| require file }'
 The tests cover legal moves, puzzle solutions, route planning, room rewards, save recovery, move grades, simulated input and a live engine check when Stockfish is available. The [snapshot helper](mygame/app/dev/snapshot.rb) can stage screens for visual checks in a separate game copy. Seeded runs leave the player's save files alone.
 
 The bundled puzzles come from the Lichess puzzle database (CC0). See [the importer](tools/import_lichess.rb) for selection criteria.
+
+### Build and publish the website
+
+The [release script](release) uses DragonRuby's HTML5 publisher (tested with 7.23 on macOS), Ruby, Git and unzip. Set `DRAGONRUBY_DIR` if the directory containing `dragonruby-publish` is elsewhere.
+
+Run the browser adapter tests with `node --test tools/test_web.cjs`. To build the playable site, run the following from the project root.
+
+```sh
+pnpm --dir miner install --frozen-lockfile
+./release build
+```
+
+This replaces `site/dist` with a static site. The build stages tracked game code, fonts, sprites, sounds, metadata and bundled puzzles in a temporary directory. Saves, personal imports, raw downloads and local credentials stay out of the export. The browser loads [Stockfish.js 19.0.2 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) in a dedicated worker on the first evaluation. Its GPL v3 license ships in `stockfish/Copying.txt`.
+
+To host the game, serve `site/dist` at the origin root over HTTPS or localhost with the isolation headers in [site/_headers](site/_headers). DragonRuby needs these for shared memory. To deploy a new build to the configured Cloudflare Worker, sign in with the Cloudflare `cf` CLI and run `./release web`. For a fork, update [the Worker and domain](site/cloudflare.config.ts) first.
 
 ### Artwork
 
