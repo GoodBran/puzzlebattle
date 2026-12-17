@@ -25,13 +25,16 @@ function bossName(family: string, index: number): string {
   return `The ${family.replace(/ (Game|Opening|Defense|System)$/, '')} ${BOSS_TITLES[index % BOSS_TITLES.length]}`;
 }
 
+export type BossGame = Pick<GameRecord, 'id' | 'color' | 'result' | 'openingFamily'>;
+
 /** Openings the player keeps losing, per colour. */
-export function summariseBosses(games: GameRecord[], puzzles: Puzzle[]): BossSummary[] {
-  const groups = new Map<string, GameRecord[]>();
+export function summariseBosses(games: BossGame[], puzzles: Puzzle[]): BossSummary[] {
+  const groups = new Map<string, BossGame[]>();
   for (const g of games) {
     if (!g.openingFamily) continue;
     const key = `${g.color}|${g.openingFamily}`;
-    groups.set(key, [...(groups.get(key) ?? []), g]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(g);
   }
   const bosses: BossSummary[] = [];
   for (const [key, gs] of groups) {

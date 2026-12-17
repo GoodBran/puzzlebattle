@@ -87,11 +87,15 @@ Completed runs save the best streak and victory count locally in `mygame/data/re
 
 ## Personal puzzles
 
-On the [web title screen](https://blunderdungeon.goodbran.com/), press **I**, enter a Chess.com username and choose **Generate**. The game looks for up to 20 recent, finished standard games across the six most recent monthly archives. Stockfish looks for missed tactics on the player's side. You can choose **Use puzzles** as soon as it finds one, or let the scan finish. Some sets of games have no clear misses.
+On the [web title screen](https://blunderdungeon.goodbran.com/), press **I**, enter a Chess.com username and choose **20**, **50**, **100** or **All**. Select **Generate** to look for missed tactics on that player's side. The scan starts with the newest finished standard games. **All** covers the available public archive and can take hours on large accounts.
+
+Each finished analysis saves automatically, even if Stockfish finds no puzzle. Choose **Pause** or use the puzzles already found. To continue later, press **I**, select the player under **Saved puzzles** and choose **Resume**. A game interrupted mid-analysis starts over. **Update** checks the selected number of recent games, skips games already analyzed and adds new positions to the same player's collection. Expanding from 20 to 50 games reuses the first 20 if the history hasn't changed.
+
+**Play saved** loads the selected collection without fetching games or analyzing them again. Each player has a separate collection in this browser profile. Switching to built-in puzzles keeps all collections. Clearing the site's data removes them. For collections over 256 positions, **Play saved** draws a fresh random selection of 256 to keep run checkpoints small. All positions stay in the library.
 
 Choose a **Ghost** room first to play your own position. **Your game** shows the original move number. The included Lichess set supplies Echo rooms and fills gaps in short collections. To change accounts or switch back to built-in puzzles, press **I** on the title screen again. A paused run keeps its original puzzles until you confirm **Start fresh**.
 
-The game sends the username through its Cloudflare Worker to the [Chess.com public API](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it). The Worker streams public archives back without writing them to game storage. Stockfish analysis and selected puzzles stay in the browser. This uses no Chess.com credentials. Blunder Dungeon is not affiliated with Chess.com.
+The game sends the username through its Cloudflare Worker to the [Chess.com public API](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it). The Worker streams public archives back without writing them to game storage. Stockfish runs locally. IndexedDB holds puzzle positions, solutions and a short record of each checked game so the browser can reuse results. The game does not save raw archives or require Chess.com credentials. Blunder Dungeon is not affiliated with Chess.com.
 
 The browser uses depth 8 for scanning and 13 for verification. For deeper analysis on desktop, follow the [miner guide](miner/README.md) and put its generated `puzzles.json` at `mygame/data/puzzles.json`. Restart the game to use your positions.
 

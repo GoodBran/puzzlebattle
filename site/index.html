@@ -37,26 +37,53 @@
       <h2 id="personal-title">Your puzzles</h2>
       <button type="button" id="dismiss">Close</button>
     </header>
-    <p id="intro">Replay missed tactics from up to 20 recent games in Ghost rooms.</p>
-    <form id="import-form">
-      <label for="username">Chess.com username</label>
-      <div class="entry">
-        <input id="username" name="username" type="text" maxlength="50" pattern="[A-Za-z0-9_\-]+"
-          autocomplete="username" autocapitalize="none" spellcheck="false" autocorrect="off"
-          enterkeyhint="go" aria-describedby="feedback" required autofocus>
-        <button type="submit">Generate</button>
-      </div>
-    </form>
-    <div id="feedback" role="alert"></div>
+    <div id="setup">
+      <section id="collection" hidden>
+        <label for="saved-player">Saved puzzles</label>
+        <div class="entry">
+          <select id="saved-player"></select>
+          <button type="button" id="play-saved">Play saved</button>
+        </div>
+        <p id="shuffle" hidden>Each play shuffles 256 puzzles from your full collection.</p>
+      </section>
+      <form id="import-form">
+        <div>
+          <label for="username">Chess.com username</label>
+          <input id="username" name="username" type="text" maxlength="50" pattern="[A-Za-z0-9_\-]+"
+            autocomplete="username" autocapitalize="none" spellcheck="false" autocorrect="off"
+            enterkeyhint="go" aria-describedby="feedback" required autofocus>
+        </div>
+        <fieldset>
+          <legend>Games to analyze</legend>
+          <div class="choices">
+            <label><input type="radio" name="games" value="20" checked>20</label>
+            <label><input type="radio" name="games" value="50">50</label>
+            <label><input type="radio" name="games" value="100">100</label>
+            <label><input type="radio" name="games" value="all">All</label>
+          </div>
+        </fieldset>
+        <div class="entry">
+          <p id="advice">Find missed tactics in your recent public games.</p>
+          <button type="submit" id="generate">Generate</button>
+        </div>
+      </form>
+    </div>
     <div id="analysis" hidden>
+      <p id="scan-player"></p>
       <progress id="mining" aria-label="Games analyzed"></progress>
       <p id="mining-message" role="status"></p>
-      <button type="button" id="use" hidden>Use puzzles</button>
+      <div class="entry">
+        <button type="button" id="use" hidden>Use puzzles</button>
+        <button type="button" id="back" class="secondary" hidden>Back</button>
+      </div>
     </div>
-    <p id="confirm-hint" hidden>You’ll confirm before replacing your saved run.</p>
-    <button type="button" id="bundled" hidden>Switch to built-in puzzles</button>
+    <div id="feedback" role="alert"></div>
+    <div id="return-options">
+      <p id="confirm-hint" hidden>You’ll confirm before replacing your saved run.</p>
+      <button type="button" id="bundled" hidden>Switch to built-in puzzles</button>
+    </div>
     <footer>
-      We fetch public games from Chess.com. Analysis and saves stay in this browser.
+      Puzzles save automatically in this browser.
       Blunder Dungeon is not affiliated with Chess.com.
     </footer>
   </dialog>

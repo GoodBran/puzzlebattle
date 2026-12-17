@@ -30,6 +30,10 @@ export function openingFamily(name: string | undefined): string | undefined {
   return (end >= 0 ? words.slice(0, end + 1) : words.slice(0, 2)).join(' ');
 }
 
+export function gameId(game: ChessComGame): string {
+  return game.uuid || game.url.split('/').filter(Boolean).pop() || game.url;
+}
+
 /** Turns one archive game into the player's view of it, or null if it can't be used. */
 export function toGameRecord(game: ChessComGame, username: string): GameRecord | null {
   if (game.rules !== 'chess' || !game.pgn) return null;
@@ -67,7 +71,7 @@ export function toGameRecord(game: ChessComGame, username: string): GameRecord |
   const base = game.time_control.includes('/') ? undefined : Number.parseInt(game.time_control, 10);
   const opening = openingFromEcoUrl(pgn.headers.get('ECOUrl') ?? game.eco);
   return {
-    id: game.uuid ?? game.url.split('/').pop() ?? game.url,
+    id: gameId(game),
     url: game.url,
     endTime: game.end_time,
     timeClass: game.time_class,

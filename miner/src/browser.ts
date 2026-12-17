@@ -1,14 +1,15 @@
 // Browser entry point. Only the public archive fetch and Stockfish transport
 // differ from the desktop miner. PGN parsing, puzzle selection and tags are shared.
-import { summariseBosses } from './aggregate.ts';
 import type { ChessComGame } from './chesscom.ts';
 import type { AnalyseOptions } from './engine.ts';
-import { toGameRecord } from './games.ts';
+import { gameId, toGameRecord } from './games.ts';
+import { Library, type Limit } from './library.ts';
 import { DEFAULT_SETTINGS, mineGame } from './mine.ts';
-import type { EngineLine, GameRecord, Puzzle } from './types.ts';
+import type { EngineLine } from './types.ts';
 import { parseInfo } from './uci.ts';
 
-const limit = 20;
+export { Library, playableSize } from './library.ts';
+
 const settings = { ...DEFAULT_SETTINGS, scanDepth: 8, verifyDepth: 13 };
 const engineError = 'Stockfish could not finish. Reload the game and try again.';
 
@@ -40,31 +41,6 @@ async function fetchArchive(username: string, month: string, signal: AbortSignal
     clearTimeout(timeout);
     signal.removeEventListener('abort', cancel);
   }
-}
-
-export async function recentGames(username: string, signal: AbortSignal) {
-  if (!/^[a-z0-9_-]{1,50}$/i.test(username)) throw new Error('Enter a Chess.com username.');
-  const user = username.toLowerCase();
-  const { archives } = await fetchArchive(user, 'archives', signal);
-  const records: GameRecord[] = [];
-  // Request months serially. Never follow an arbitrary URL from the response.
-  for (const url of archives.slice(-6).reverse()) {
-    const month = url.match(/\/(\d{4}\/\d{2})$/)?.[1];
-    if (!month) continue;
-    const { games }: { games: ChessComGame[] } = await fetchArchive(user, month, signal);
-    for (const game of games.sort((a, b) => b.end_time - a.end_time)) {
-      if (!game.pgn || game.rules !== 'chess' || !game.end_time || game.pgn.includes('[SetUp "1"]')) continue;
-      try {
-        const record = toGameRecord(game, username);
-        if (record && record.moves.length >= 4) records.push(record);
-      } catch {
-        // Skip a malformed PGN without losing other games in that month.
-      }
-      if (records.length === limit) return records;
-    }
-  }
-  if (!records.length) throw new Error('No finished standard chess games found. Try a different username.');
-  return records;
 }
 
 // mineGame can queue many positions at once. A single browser worker must
@@ -126,38 +102,99 @@ class BrowserEngine {
   }
 }
 
-export async function generate(username: string, signal: AbortSignal,
-  update: (completed: number, total: number, positions: number, pack: ReturnType<typeof library>) => void) {
-  const games = await recentGames(username, signal);
+export interface Scan {
+  library: Library;
+  checked: number;
+  reused: number;
+  positions: number;
+  archive: number;
+  archives: number;
+  done: boolean;
+}
+
+// Stream the archive one month and one game at a time. Counts include
+// previously analyzed games in the requested window, so 20 → 50 adds 30.
+export async function generate(username: string, limit: Limit, signal: AbortSignal, update: (scan: Scan) => void) {
+  if (!/^[a-z0-9_-]{1,50}$/i.test(username)) throw new Error('Enter a Chess.com username.');
+  if (![20, 50, 100, 'all'].includes(limit)) throw new Error('Choose how many games to analyze.');
   signal.throwIfAborted();
-  const puzzles: Puzzle[] = [];
-  const seen = new Set<string>();
+  const library = await Library.load(username, signal);
+  const { user } = library.profile;
+  const index: { archives: string[] } = await fetchArchive(user, 'archives', signal);
+  const months = [...new Set(index.archives.map(url => url.match(/\/(20\d\d\/(?:0[1-9]|1[0-2]))$/)?.[1])
+    .filter((month): month is string => !!month))].sort().reverse();
+  const target = limit === 'all' ? Infinity : limit;
+  const thisMonth = new Date().toISOString().slice(0, 7).replace('-', '/');
   const stats = { positionsScanned: 0, candidates: 0, multiAnswer: 0, rejected: {} };
-  let completed = 0;
-  const progress = () => update(completed, games.length, engine.count, library(username, games.slice(0, completed), puzzles));
-  const engine = new BrowserEngine(progress);
-  const stop = () => engine.close();
+  const visited = new Set<string>();
+  let engine: BrowserEngine | undefined;
+  let checked = 0, reused = 0, archive = 0;
+  library.profile.limit = limit;
+  // Remember an expanded scan even if it stops before the first new
+  // position finishes. Never create empty profiles for unknown players.
+  if (library.ids.size && months.length) await library.checkpoint(false);
+  signal.throwIfAborted();
+
+  function progress(done = false) {
+    update({ library, checked, reused, positions: engine?.count ?? 0, archive, archives: months.length, done });
+  }
+
+  const stop = () => engine?.close();
   signal.addEventListener('abort', stop);
   try {
-    progress();
-    for (const game of games) {
+    for (; archive < months.length && checked < target; archive++) {
       signal.throwIfAborted();
-      for (const puzzle of await mineGame(game, engine, settings, stats)) {
-        const position = puzzle.fen.split(' ').slice(0, 4).join(' ');
-        if (seen.has(position)) continue;
-        seen.add(position);
-        puzzles.push(puzzle);
-      }
-      completed++;
+      const month = months[archive];
       progress();
+      // Recheck the newest archive for recent games. Older, fully scanned
+      // months need neither another download nor another Stockfish pass.
+      const cached = library.profile.fullMonths.get(month);
+      if (archive > 0 && cached !== undefined) {
+        const count = Math.min(target - checked, cached);
+        checked += count;
+        reused += count;
+        continue;
+      }
+      const { games }: { games: ChessComGame[] } = await fetchArchive(user, month, signal);
+      const before = checked;
+      games.sort((a, b) => b.end_time - a.end_time);
+      for (const raw of games) {
+        signal.throwIfAborted();
+        if (!raw.url || !raw.pgn || raw.rules !== 'chess' || !raw.end_time || raw.pgn.includes('[SetUp "1"]')) continue;
+        const id = gameId(raw);
+        if (!id || visited.has(id)) continue;
+        const known = library.ids.has(id);
+        if (known) {
+          reused++;
+        } else {
+          let game;
+          try {
+            game = toGameRecord(raw, username);
+          } catch {
+            continue; // Skip a malformed PGN without losing this month.
+          }
+          if (!game || game.moves.length < 4) continue;
+          engine ??= new BrowserEngine(progress);
+          const puzzles = await mineGame(game, engine, settings, stats);
+          signal.throwIfAborted();
+          await library.record(game, puzzles);
+        }
+        visited.add(id);
+        checked++;
+        if (!known || checked % 50 === 0) progress();
+        if (checked === target) break;
+      }
+      if (checked < target && month < thisMonth) {
+        library.profile.fullMonths.set(month, checked - before);
+        if (checked) await library.checkpoint(false);
+      }
     }
-    if (!puzzles.length) throw new Error('No clear missed tactics found in these games. Try another player or play more games first.');
+    signal.throwIfAborted();
+    if (!checked) throw new Error('No finished standard chess games found. Try a different username.');
+    await library.checkpoint(true);
+    progress(true);
   } finally {
     signal.removeEventListener('abort', stop);
     stop();
   }
-}
-
-function library(username: string, games: GameRecord[], puzzles: Puzzle[]) {
-  return { username, puzzles, bosses: summariseBosses(games, puzzles) };
 }
